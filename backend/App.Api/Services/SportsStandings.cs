@@ -158,25 +158,20 @@ public sealed partial class SportsService
     private async Task<EspnTable?> GetEspnTableAsync(string competition, CancellationToken cancellationToken, int? year = null) =>
         await cache.GetOrCreateAsync($"sports:standings:{competition}:{year}", async entry =>
         {
-            try
+            var query = new List<string>();
+            if (year is not null) query.Add($"season={year}");
+            if (competition == "basketball/wnba") query.Add("level=1"); // Top eight across the whole league.
+            if (competition == "hockey/nhl") query.Add("level=3"); // Division berths plus conference wild cards.
+            var path = $"/apis/v2/sports/{competition}/standings" + (query.Count == 0 ? "" : "?" + string.Join('&', query));
+            var parsed = await LoadEspnFeedAsync(path, json => ParseStandings(competition, json), cancellationToken);
+            if (parsed is null)
             {
-                var query = new List<string>();
-                if (year is not null) query.Add($"season={year}");
-                if (competition == "basketball/wnba") query.Add("level=1"); // Top eight across the whole league.
-                if (competition == "hockey/nhl") query.Add("level=3"); // Division berths plus conference wild cards.
-                using var response = await http.GetAsync($"https://site.api.espn.com/apis/v2/sports/{competition}/standings"
-                    + (query.Count == 0 ? "" : "?" + string.Join('&', query)), cancellationToken);
-                response.EnsureSuccessStatusCode();
-                var parsed = ParseStandings(competition, await response.Content.ReadAsStringAsync(cancellationToken));
-                entry.AbsoluteExpirationRelativeToNow = year is not null && year < DateTime.UtcNow.Year - 1 ? TimeSpan.FromHours(24) : StandingsCache;
-                return parsed;
-            }
-            catch (Exception exception) when (exception is HttpRequestException or JsonException or InvalidOperationException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
-            {
-                System.Diagnostics.Trace.TraceWarning("Data source request failed: {0}", exception.GetType().Name);
                 entry.AbsoluteExpirationRelativeToNow = FailureCache;
                 return null;
             }
+
+            entry.AbsoluteExpirationRelativeToNow = year is not null && year < DateTime.UtcNow.Year - 1 ? TimeSpan.FromHours(24) : StandingsCache;
+            return parsed;
         });
 
     /// <summary>

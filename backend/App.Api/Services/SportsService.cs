@@ -133,22 +133,18 @@ public sealed partial class SportsService(HttpClient http, IMemoryCache cache, F
     {
         return await cache.GetOrCreateAsync($"sports:{id}:{date}", async entry =>
         {
-            try
+            var parsed = await LoadEspnFeedAsync($"/apis/site/v2/sports/{id}/scoreboard?dates={date}",
+                json => ParseScoreboard(id, json), cancellationToken);
+            if (parsed is null)
             {
-                using var response = await http.GetAsync($"https://site.api.espn.com/apis/site/v2/sports/{id}/scoreboard?dates={date}", cancellationToken);
-                response.EnsureSuccessStatusCode();
-                var parsed = ParseScoreboard(id, await response.Content.ReadAsStringAsync(cancellationToken));
-                var live = parsed.Matches.Any(match => match.Status == "live");
-                var today = TryParseDate(date, out var day) && Math.Abs(day.DayNumber - DateOnly.FromDateTime(DateTime.UtcNow).DayNumber) <= 1;
-                entry.AbsoluteExpirationRelativeToNow = live ? LiveCache : today ? TodayCache : OtherDayCache;
-                return parsed;
-            }
-            catch (Exception exception) when (exception is HttpRequestException or JsonException or InvalidOperationException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
-            {
-                System.Diagnostics.Trace.TraceWarning("Data source request failed: {0}", exception.GetType().Name);
                 entry.AbsoluteExpirationRelativeToNow = FailureCache;
                 return null;
             }
+
+            var live = parsed.Matches.Any(match => match.Status == "live");
+            var today = TryParseDate(date, out var day) && Math.Abs(day.DayNumber - DateOnly.FromDateTime(DateTime.UtcNow).DayNumber) <= 1;
+            entry.AbsoluteExpirationRelativeToNow = live ? LiveCache : today ? TodayCache : OtherDayCache;
+            return parsed;
         });
     }
 
@@ -166,7 +162,11 @@ public sealed partial class SportsService(HttpClient http, IMemoryCache cache, F
         if (cache.TryGetValue(key, out SportsMatchDetails? cached)) return cached;
 
         // A transient failure must not block "Try again" or overwrite a concurrent success.
-        var details = await LoadSummaryAsync(competition, id, cancellationToken);
+        var details = await LoadEspnFeedAsync($"/apis/site/v2/sports/{competition}/summary?event={id}", json =>
+        {
+            var match = ParseSummary(competition, json);
+            return match?.Id == id ? match : null;
+        }, cancellationToken);
         if (details is null) return null;
         if (fotMob is not null && competition.StartsWith("soccer/", StringComparison.Ordinal))
         {
@@ -189,7 +189,7 @@ public sealed partial class SportsService(HttpClient http, IMemoryCache cache, F
                     };
                 }
             }
-            catch (Exception exception) when (MatchSourceFailure(exception, cancellationToken))
+            catch (Exception exception) when (IsSourceFailure(exception, cancellationToken))
             {
                 System.Diagnostics.Trace.TraceWarning("Optional match facts unavailable: {0}", exception.GetType().Name);
             }
@@ -199,34 +199,34 @@ public sealed partial class SportsService(HttpClient http, IMemoryCache cache, F
         return cache.Set(key, details, details.Status == "live" ? LiveCache : details.Status == "finished" ? OtherDayCache : TodayCache);
     }
 
-    private static readonly string[] SummaryHosts = ["site.api.espn.com", "site.web.api.espn.com"];
+    private static readonly string[] EspnHosts = ["site.api.espn.com", "site.web.api.espn.com"];
 
-    private async Task<SportsMatchDetails?> LoadSummaryAsync(string competition, string id, CancellationToken cancellationToken)
+    private async Task<T?> LoadEspnFeedAsync<T>(string path, Func<string, T?> parse, CancellationToken cancellationToken) where T : class
     {
-        // The two public ESPN feeds share the summary format but can fail independently.
-        foreach (var host in SummaryHosts)
+        // The ESPN hosts serve the same feed formats and can fail independently.
+        foreach (var host in EspnHosts)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                using var response = await http.GetAsync($"https://{host}/apis/site/v2/sports/{competition}/summary?event={id}", cancellationToken);
+                using var response = await http.GetAsync($"https://{host}{path}", cancellationToken);
                 if (!response.IsSuccessStatusCode)
                 {
                     if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.RequestTimeout or >= HttpStatusCode.InternalServerError) continue;
                     return null; // In particular, respect rate limits and definitive client errors.
                 }
-                var details = ParseSummary(competition, await response.Content.ReadAsStringAsync(cancellationToken));
-                if (details?.Id == id) return details;
+                var result = parse(await response.Content.ReadAsStringAsync(cancellationToken));
+                if (result is not null) return result;
             }
-            catch (Exception exception) when (MatchSourceFailure(exception, cancellationToken))
+            catch (Exception exception) when (IsSourceFailure(exception, cancellationToken))
             {
-                System.Diagnostics.Trace.TraceWarning("Match summary from {0} unavailable: {1}", host, exception.GetType().Name);
+                System.Diagnostics.Trace.TraceWarning("ESPN feed from {0} unavailable: {1}", host, exception.GetType().Name);
             }
         }
         return null;
     }
 
-    private static bool MatchSourceFailure(Exception exception, CancellationToken cancellationToken) =>
+    private static bool IsSourceFailure(Exception exception, CancellationToken cancellationToken) =>
         !cancellationToken.IsCancellationRequested && exception is HttpRequestException or JsonException or InvalidOperationException or TaskCanceledException;
 
     // ---------- Parsing (static, so that it can be tested without a network) ----------

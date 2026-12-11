@@ -75,6 +75,51 @@ await Run("canceling a match stops the fallback and does not cache the failure",
     Equal("42", (await service.GetMatchAsync("soccer/ger.1", "42", CancellationToken.None))?.Id);
 });
 
+await Run("a live table uses the alternate ESPN standings and scoreboard when the primary host returns 403", async () =>
+{
+    const string standings = """
+        {"season":{"displayName":"2026-27"},"standings":{"entries":[
+          {"team":{"displayName":"Schalke 04"},"stats":[{"name":"rank","value":1}]},
+          {"team":{"displayName":"Borussia Dortmund"},"stats":[{"name":"rank","value":2}]}]}}
+        """;
+    const string scoreboard = """
+        {"events":[{"id":"42","status":{"type":{"state":"in","shortDetail":"63'"}},"competitions":[{"competitors":[
+          {"homeAway":"home","team":{"displayName":"Schalke 04"},"score":"1"},
+          {"homeAway":"away","team":{"displayName":"Borussia Dortmund"},"score":"2"}]}]}]}
+        """;
+    using var cache = new MemoryCache(new MemoryCacheOptions());
+    var requests = new List<Uri>();
+    using var http = new HttpClient(new FixtureHandler(uri =>
+    {
+        requests.Add(uri);
+        if (uri.Host == "site.api.espn.com") return null;
+        Equal("site.web.api.espn.com", uri.Host);
+        return uri.AbsolutePath switch
+        {
+            "/apis/v2/sports/soccer/ger.1/standings" => standings,
+            "/apis/site/v2/sports/soccer/ger.1/scoreboard" => scoreboard,
+            _ => throw new Exception($"Unexpected request {uri}"),
+        };
+    }, HttpStatusCode.Forbidden));
+    var service = new SportsService(http, cache);
+
+    for (var i = 0; i < 2; i++)
+    {
+        var result = await service.GetStandingsAsync("soccer/ger.1", null, CancellationToken.None);
+        var table = result?.Table ?? throw new Exception("Expected a Bundesliga table");
+        Equal("2026-27", result!.Season);
+        Equal(true, table.Live);
+        var leader = table.Groups[0].Rows[0];
+        Equal("Borussia Dortmund", leader.Name);
+        Equal(new SportsLiveResult("2:1", "win", "63'"), leader.Live);
+        Equal(1, leader.RankChange);
+        Equal("3", leader.Values[^1]);
+    }
+
+    Equal(3, requests.Count(uri => uri.Host == "site.api.espn.com"));
+    Equal(3, requests.Count(uri => uri.Host == "site.web.api.espn.com"));
+});
+
 await Run("match details merge coach dismissals from both sources in match order", async () =>
 {
     using var cache = new MemoryCache(new MemoryCacheOptions());
