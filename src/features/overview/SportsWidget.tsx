@@ -460,9 +460,9 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
   const [filter, setFilter] = useState<'all' | 'live' | 'favorites'>('all')
   const [favorites, setFavorites] = useState<SportsFavorite[]>(() => readSportsFavorites(now.getTime()))
   const listId = useId()
-  const [collapsed, setCollapsed] = useState<string[]>([])
+  const [expandedLeagues, setExpandedLeagues] = useState<string[]>([])
   function toggleLeague(id: string) {
-    setCollapsed(previous => previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id])
+    setExpandedLeagues(previous => previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id])
   }
   const [favoriteLeagues, setFavoriteLeagues] = useState<string[]>(readFavoriteCompetitions)
   const [embedded] = useState(() => readViewOptions(window.location.href).embedded)
@@ -606,7 +606,7 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
           </section>
         )}
         {shown.map(({ competition, matches }) => {
-          const expanded = !collapsed.includes(competition.id)
+          const expanded = expandedLeagues.includes(competition.id)
           const matchesId = `${listId}-${competition.id}`
           const isCup = competition.group === 'cups'
           const open = (isCup ? t.openBracket : t.openTable)(label(competition))

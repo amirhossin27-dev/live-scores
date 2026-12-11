@@ -1,4 +1,4 @@
-import { DetailBack, useDetailNavigation } from '../../components/DetailNavigation'
+import { DetailBack, useDetailNavigation, useDetailTitle } from '../../components/DetailNavigation'
 import { TeamProfile } from './TeamProfile'
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -857,6 +857,7 @@ export function PlayerProfile({ id, name, language, locale, onBack, backLabel, o
   const { profile, loading, retry } = usePlayerProfile(id, language === 'de' ? 'de' : 'en')
   const [chosen, setChosen] = useState<Tab | null>(null)
   const coach = profile?.isCoach ?? false
+  useDetailTitle(coach ? t.coach : (language === 'de' ? 'Spielerprofil' : 'Player profile'))
   const tabs: { id: Tab; label: string }[] = coach
     ? [{ id: 'coaching', label: t.coachCareer }, { id: 'career', label: t.playerCareer }, { id: 'titles', label: t.titles }]
     : [{ id: 'recent', label: t.recent }, { id: 'career', label: t.career }, { id: 'transfers', label: t.transfers }, { id: 'injuries', label: t.injuries }, { id: 'titles', label: t.titles }]

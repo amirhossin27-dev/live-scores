@@ -27,7 +27,7 @@ import { standingsViews } from './sportsStandings'
 
 const copy = {
   de: {
-    close: 'Zur Übersicht',
+    close: 'Übersicht',
     loading: 'Spieldaten werden geladen …',
     down: 'Die Spieldaten sind gerade nicht erreichbar.',
     retry: 'Erneut versuchen',
@@ -75,7 +75,7 @@ const copy = {
     nationalFailed: 'Die Nationalmannschaft konnte nicht geladen werden.',
   },
   en: {
-    close: 'Back to overview',
+    close: 'Overview',
     loading: 'Loading match data …',
     down: 'The match data is not reachable right now.',
     retry: 'Try again',
@@ -454,7 +454,7 @@ function ResolvedMatch({ target, language }: { target: MatchTarget; language: La
     })
     return () => controller.abort()
   }, [target, attempt])
-  useDetailTitle(result?.match.home && result.match.away ? `${teamName(result.match.home.name, language)} – ${teamName(result.match.away.name, language)}` : null)
+  useDetailTitle(result?.match.home && result.match.away ? `${teamName(result.match.home.name, language)} – ${teamName(result.match.away.name, language)}` : (language === 'de' ? 'Spieldetails' : 'Match details'))
   if (result) return <MatchView competition={result.competition} competitionLabel={competitionLabelOf(result.competition, language)} match={result.match} language={language} onBack={navigation.back} backLabel={target.back} />
   return <>
     <DetailBack onBack={navigation.back} label={target.back} />

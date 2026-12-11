@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DetailBack, useDetailNavigation } from '../../components/DetailNavigation'
+import { DetailBack, useDetailNavigation, useDetailTitle } from '../../components/DetailNavigation'
 import type { Language } from '../../types/platform'
 import { loadNationalTeam } from './sportsApi'
 import type { SportsCountry } from './sportsApi'
@@ -8,6 +8,7 @@ import { TeamProfile } from './TeamProfile'
 
 /** Resolution belongs to the visit: going back aborts it and cannot reopen a closed view. */
 export function NationalTeamProfile({ country, language, backLabel }: { country: SportsCountry; language: Language; backLabel: string }) {
+  useDetailTitle(language === 'de' ? 'Nationalmannschaft' : 'National team')
   const navigation = useDetailNavigation()!
   const [team, setTeam] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)

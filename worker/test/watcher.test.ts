@@ -54,6 +54,20 @@ describe('tick', () => {
   let h: Harness
   beforeEach(() => { h = harness() })
 
+  test('a combined league plan exceeding the scoreboard limit still watches favourites on both devices', async () => {
+    const leagues = Array.from({ length: 40 }, (_, index) => `soccer/league-${index}`)
+    await registerFav(h, 'a', [], leagues)
+    await registerFav(h, 'b', [], ['soccer/ger.1'])
+    await tick(h.deps)
+    const batches = h.calls.map(path => new URL(path, 'https://test').searchParams.get('competitions')!.split(','))
+    expect(batches.every(ids => ids.length <= 40)).toBe(true)
+    expect(new Set(batches.flat())).toEqual(new Set([...leagues, 'soccer/ger.1']))
+    h.setMatch(match('0', '1'))
+    h.setNow(kickOff + 11 * minute)
+    await tick(h.deps)
+    expect(h.sent.map(push => push.endpoint)).toEqual([sub('b').endpoint])
+  })
+
   test('no watched match → no API call', async () => {
     await registerFav(h, 'a', [{ ...fav, start: '2026-11-21T19:30:00Z' }])
     await tick(h.deps)

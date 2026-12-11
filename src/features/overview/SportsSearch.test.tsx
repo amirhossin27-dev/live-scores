@@ -106,7 +106,7 @@ it.each(['de', 'en'] as const)('returns through the visible panel exit to the fi
   fireEvent.click(filters.getByRole('button', { name: language === 'de' ? /Vereine/ : /Clubs/ }))
   fireEvent.click(screen.getByRole('option', { name: /Alex FC/ }))
   const panel = within(await screen.findByRole('dialog', { name: 'Alex FC' }))
-  const label = language === 'de' ? 'Zu den Suchergebnissen' : 'Back to search results'
+  const label = language === 'de' ? 'Suchergebnisse' : 'Search results'
   const exit = panel.getByRole('button', { name: label })
   expect(exit.textContent).toContain(label)
   fireEvent.click(exit)

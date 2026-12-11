@@ -1,4 +1,4 @@
-import { DetailBack, DetailBoundary, useDetailNavigation } from '../../components/DetailNavigation'
+import { DetailBack, DetailBoundary, useDetailNavigation, useDetailTitle } from '../../components/DetailNavigation'
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import './sportsTeam.css'
@@ -445,6 +445,7 @@ function TeamContent({ team: current, language, locale, onBack, backLabel }: Tea
   const t = copy[language === 'de' ? 'de' : 'en']
   const { team, missing, loading, retry } = useTeam(current)
   const [tab, setTab] = useState<Tab>('matches')
+  useDetailTitle(language === 'de' ? 'Teamprofil' : 'Team profile')
   const navigation = useDetailNavigation()!
   const tabs: { id: Tab; label: string }[] = [
     { id: 'matches', label: t.matches },

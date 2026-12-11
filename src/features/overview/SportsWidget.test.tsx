@@ -55,6 +55,10 @@ function renderWidget(language: 'de' | 'en' = 'de') {
   return render(<SportsWidget language={language} now={now} />)
 }
 
+async function openLeague(name: RegExp) {
+  fireEvent.click(await screen.findByRole('button', { name, expanded: false }))
+}
+
 function lastIds() {
   const calls = api.loadSportsScores.mock.calls
   return calls[calls.length - 1][0] as string[]
@@ -257,6 +261,7 @@ describe('SportsWidget', () => {
   it('opens the match on its timeline when a team name in the scores is clicked', async () => {
     api.loadMatchDetails.mockResolvedValue({ ...matchWithTeams })
     renderWidget()
+    await openLeague(/Bundesliga$/)
     const name = await screen.findByText('Bayern München')
     expect(screen.queryByRole('button', { name: 'Verein: Bayern München' })).toBeNull()
     // the name lies on the line, whose button opens the match
@@ -445,6 +450,7 @@ describe('SportsWidget', () => {
         : team),
     })
     renderWidget()
+    await openLeague(/Bundesliga$/)
     fireEvent.click(await screen.findByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' }))
     const panel = within(await screen.findByRole('dialog'))
     const event = (await panel.findByRole('img', { name: 'Rote Karte' })).closest('li')!
@@ -464,6 +470,7 @@ describe('SportsWidget', () => {
     api.loadMatchDetails.mockResolvedValue(details)
     api.loadPlayerMatches.mockResolvedValue(profile.recentMatches)
     renderWidget()
+    await openLeague(/Bundesliga$/)
     fireEvent.click(await screen.findByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' }))
 
     const panel = await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' })
@@ -502,7 +509,7 @@ describe('SportsWidget', () => {
     fireEvent.click(stats.getByRole('button', { name: 'Harry Kane' }))
     expect(await stats.findByRole('heading', { name: 'Harry Kane' })).toBeTruthy()
     expect(api.loadPlayerProfile).toHaveBeenLastCalledWith('9002', 'de', expect.anything())
-    fireEvent.click(stats.getByRole('button', { name: '‹ Zurück zum Spiel' }))
+    fireEvent.click(stats.getByRole('button', { name: 'Zurück zum Spiel' }))
     expect(stats.getByRole('tab', { name: 'Spielverlauf' }).getAttribute('aria-selected')).toBe('true')
 
     // the football figures in a fixed order with German labels; ESPN's rounded percentages are left out
@@ -579,7 +586,7 @@ describe('SportsWidget', () => {
     // the titles with the team
     fireEvent.click(stats.getByRole('tab', { name: 'Titel' }))
     expect(within(panel.querySelector('.pp-titles') as HTMLElement).getByText('Bundesliga').closest('li')?.textContent).toBe('BundesligaBayern München2×2025/20262024/2025')
-    fireEvent.click(stats.getByRole('button', { name: '‹ Zurück zum Spiel' }))
+    fireEvent.click(stats.getByRole('button', { name: 'Zurück zum Spiel' }))
     expect(stats.getByRole('tab', { name: 'Aufstellung' }).getAttribute('aria-selected')).toBe('true')
 
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -604,6 +611,7 @@ describe('SportsWidget', () => {
     }
     api.loadTeam.mockResolvedValue(nationalTeam)
     renderWidget()
+    await openLeague(/Bundesliga$/)
     fireEvent.click(await screen.findByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' }))
     fireEvent.click(await panel.findByRole('tab', { name: 'Aufstellung' }))
@@ -616,7 +624,7 @@ describe('SportsWidget', () => {
     expect(await panel.findByRole('heading', { level: 3, name: 'Deutschland' })).toBeTruthy()
     expect(api.loadTeam).toHaveBeenCalledWith({ id: '8570' }, expect.any(AbortSignal))
     expect(api.loadPlayerProfile).not.toHaveBeenCalled()
-    fireEvent.click(panel.getByRole('button', { name: '‹ Zurück zum Spiel' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zum Spiel' }))
     expect(panel.getByRole('tab', { name: 'Aufstellung' }).getAttribute('aria-selected')).toBe('true')
     expect(panel.getByRole('button', { name: 'Nationalmannschaft von Deutschland öffnen' })).toBeTruthy()
     expect(panel.queryByRole('heading', { level: 3, name: 'Deutschland' })).toBeNull()
@@ -630,12 +638,13 @@ describe('SportsWidget', () => {
     })
     api.loadNationalTeam.mockRejectedValue(new Error('national team unavailable'))
     renderWidget()
+    await openLeague(/Bundesliga$/)
     fireEvent.click(await screen.findByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' }))
     fireEvent.click(await panel.findByRole('tab', { name: 'Aufstellung' }))
     fireEvent.click(panel.getByRole('button', { name: 'Nationalmannschaft von Deutschland öffnen' }))
     expect(await panel.findByText('Die Nationalmannschaft ist gerade nicht verfügbar.')).toBeTruthy()
-    fireEvent.click(panel.getByRole('button', { name: '‹ Zurück zum Spiel' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zum Spiel' }))
     expect(panel.getByRole('tab', { name: 'Aufstellung' }).getAttribute('aria-selected')).toBe('true')
     expect(api.loadNationalTeam).toHaveBeenCalledWith(country, expect.any(AbortSignal))
     expect(api.loadTeam).not.toHaveBeenCalled()
@@ -652,13 +661,14 @@ describe('SportsWidget', () => {
     let resolveNationalTeam: (team: { id: string; name: string }) => void = () => {}
     api.loadNationalTeam.mockReturnValue(new Promise<{ id: string; name: string }>((resolve) => { resolveNationalTeam = resolve }))
     renderWidget()
+    await openLeague(/Bundesliga$/)
     fireEvent.click(await screen.findByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' }))
     fireEvent.click(await panel.findByRole('tab', { name: 'Aufstellung' }))
     fireEvent.click(panel.getByRole('button', { name: 'Nationalmannschaft von Deutschland öffnen' }))
     expect(panel.getByRole('status').textContent).toBe('Nationalmannschaft wird geladen …')
     const signal = api.loadNationalTeam.mock.calls[0][1] as AbortSignal
-    fireEvent.click(panel.getByRole('button', { name: '‹ Zurück zum Spiel' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zum Spiel' }))
     fireEvent.click(panel.getByRole('tab', { name: 'Statistik' }))
     expect(signal.aborted).toBe(true)
     await act(async () => resolveNationalTeam({ id: '8570', name: 'Deutschland' }))
@@ -673,7 +683,10 @@ describe('SportsWidget', () => {
     renderWidget('en')
     await screen.findByText('Bayern München')
     // a race weekend and a fight have no statistics at the source
+    await openLeague(/UFC$/)
     expect(screen.queryByRole('button', { name: /^Statistics .*Fighter One/ })).toBeNull()
+    await openLeague(/Bundesliga$/)
+    await openLeague(/LaLiga$/)
     expect(screen.getAllByRole('button', { name: /^Statistics / })).toHaveLength(4)
 
     fireEvent.click(screen.getByRole('button', { name: 'Statistics FC Sevilla vs Real Betis' }))
@@ -681,19 +694,24 @@ describe('SportsWidget', () => {
   })
 })
 
-it('collapses one league while keeping its table, favourite and other leagues available', async () => {
+it('starts leagues collapsed and toggles each independently of its table and favourite', async () => {
   renderWidget()
   const region = within(await screen.findByRole('region', { name: 'Deutschland Bundesliga' }))
-  const toggle = region.getByRole('button', { expanded: true })
-  fireEvent.click(toggle)
+  const toggle = region.getByRole('button', { expanded: false })
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
   expect(region.queryByRole('list')).toBeNull()
-  expect(screen.getByText('FC Sevilla')).toBeTruthy()
+  const other = within(screen.getByRole('region', { name: 'Spanien LaLiga' }))
+  expect(other.queryByRole('list')).toBeNull()
+  fireEvent.click(other.getByRole('button', { expanded: false }))
+  expect(other.getByRole('list')).toBeTruthy()
   fireEvent.click(region.getByRole('button', { name: /als Favorit merken/ }))
   expect(screen.getByRole('button', { name: 'Favoriten' }).textContent).toBe('Favoriten 3')
   expect(region.getByRole('button', { name: /^Tabelle:/ }).textContent).toBe('Tabelle')
   fireEvent.click(toggle)
   expect(region.getAllByRole('listitem')).toHaveLength(3)
+  fireEvent.click(toggle)
+  expect(region.queryByRole('list')).toBeNull()
+  expect(other.getByRole('list')).toBeTruthy()
 })
 
 describe('SportsWidget favourites', () => {
@@ -702,6 +720,7 @@ describe('SportsWidget favourites', () => {
     await screen.findByText('Bayern München')
     expect(screen.queryByRole('region', { name: 'Favoriten' })).toBeNull()
 
+    await openLeague(/Bundesliga$/)
     fireEvent.click(screen.getByRole('button', { name: 'RB Leipzig – VfB Stuttgart als Favorit merken' }))
 
     // "Alle" lists the match once, in its competition: the favourites are not repeated on top
@@ -736,6 +755,7 @@ describe('SportsWidget favourites', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Spanien · LaLiga als Favorit merken (alle Spiele)' }))
     expect(JSON.parse(window.localStorage.getItem('dwh.sports.favoriteCompetitions.v1') ?? '[]')).toEqual(['soccer/ger.1', 'soccer/esp.1'])
     // a single match of another competition joins them
+    await openLeague(/UFC$/)
     fireEvent.click(screen.getByRole('button', { name: 'Fighter One – Fighter Two als Favorit merken' }))
     expect(screen.getByRole('button', { name: 'Favoriten' }).textContent).toBe('Favoriten 5')
 
@@ -756,6 +776,7 @@ describe('SportsWidget favourites', () => {
     carded.competitions[1].matches[0].away = { ...side('Borussia Dortmund', '1'), redCards: 1, yellowRedCards: 1 }
     api.loadSportsScores.mockResolvedValue(carded)
     renderWidget()
+    await openLeague(/Bundesliga$/)
     const home = await screen.findByRole('img', { name: 'Rote Karte' })
     const away = screen.getByRole('img', { name: 'Gelb-Rote Karte, Rote Karte' })
     // The cards follow the club name on both sides, never stand in front of it.
@@ -771,6 +792,7 @@ describe('SportsWidget favourites', () => {
       { nonsense: true },
     ]))
     renderWidget('en')
+    await openLeague(/Bundesliga$/)
     // the star is on in the competition
     expect(await screen.findByRole('button', { name: 'Remove Bayern München – Borussia Dortmund from the favourites' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Favourites' }))
@@ -948,6 +970,7 @@ describe('SportsWidget tables and knock-out trees', () => {
     const tie = { home: team('Bayern München'), away: team('Borussia Dortmund'), homeScore: 2, awayScore: 1, games: [{ start: '2026-10-07T16:30:00Z', status: 'live' as const, homeScore: 2, awayScore: 1, note: null }], highlight: true }
     api.loadStandings.mockResolvedValue({ ...league, bracket: { rounds: [{ stage: '1/8', feedsNext: false, matchups: [tie] }] } })
     renderWidget()
+    await openLeague(/Bundesliga$/)
     fireEvent.click(await screen.findByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' }))
 
     const panel = within(await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' }))
@@ -989,6 +1012,7 @@ describe('SportsWidget broadcasts', () => {
       sources: ['FotMob', 'ESPN'],
     })
     renderWidget()
+    await openLeague(/Bundesliga$/)
     fireEvent.click(await screen.findByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' }))
     expect(api.loadBroadcasts).not.toHaveBeenCalled()
@@ -1006,6 +1030,7 @@ describe('SportsWidget broadcasts', () => {
     api.loadMatchDetails.mockReturnValue(new Promise(() => {}))
     api.loadBroadcasts.mockRejectedValueOnce(new Error('502')).mockResolvedValue({ countries: [{ country: 'DE', channels: [] }], sources: [] })
     renderWidget('en')
+    await openLeague(/Bundesliga$/)
     fireEvent.click(await screen.findByRole('button', { name: 'Statistics Bayern München vs Borussia Dortmund' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' }))
     fireEvent.click(panel.getByRole('tab', { name: 'Stream' }))
@@ -1067,6 +1092,7 @@ describe('SportsWidget team pages', () => {
   async function openBayern() {
     api.loadMatchDetails.mockResolvedValue({ ...matchWithTeams })
     renderWidget()
+    await openLeague(/Bundesliga$/)
     fireEvent.click(await screen.findByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' }))
     fireEvent.click(await panel.findByRole('button', { name: 'Bayern München' }))
@@ -1092,7 +1118,7 @@ describe('SportsWidget team pages', () => {
     expect(panel.getByRole('tab', { name: 'Kader' }).getAttribute('aria-selected')).toBe('true')
     fireEvent.click(header().getByRole('button', { name: /Zurück/ }))
     expect(panel.getByRole('tab', { name: 'Spielverlauf' })).toBeTruthy()
-    fireEvent.click(header().getByRole('button', { name: 'Zur Übersicht' }))
+    fireEvent.click(header().getByRole('button', { name: 'Übersicht' }))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -1109,7 +1135,7 @@ describe('SportsWidget team pages', () => {
     expect(scroller.scrollTop).toBe(0)
     expect(panel.getByText('Spiel wird gesucht …')).toBeTruthy()
     const signal = api.findMatch.mock.calls.at(-1)![1] as AbortSignal
-    fireEvent.click(panel.getByRole('button', { name: '‹ Zurück zum Verein' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zum Verein' }))
     expect(signal.aborted).toBe(true)
     expect(scroller.scrollTop).toBe(420)
     expect(panel.queryByRole('button', { name: 'Frühere Spiele anzeigen' })).toBeNull()
@@ -1131,9 +1157,9 @@ describe('SportsWidget team pages', () => {
     await panel.findByRole('heading', { name: 'Bayern München' })
     fireEvent.click(panel.getByText('Gegner 6'))
     await panel.findByText('Für dieses Spiel gibt es keine Spielinfo: der Wettbewerb ist nicht in den Live-Scores.')
-    fireEvent.click(panel.getByRole('button', { name: '‹ Zurück zum Verein' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zum Verein' }))
     expect(panel.getByRole('tab', { name: 'Spiele' })).toBeTruthy()
-    fireEvent.click(panel.getByRole('button', { name: '‹ Zurück zur Tabelle' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zur Tabelle' }))
     expect((panel.getByRole('combobox', { name: 'Saison' }) as HTMLSelectElement).value).toBe('2025/2026')
   })
 
@@ -1162,7 +1188,7 @@ describe('SportsWidget team pages', () => {
       fixture.focus()
       fireEvent.click(fixture)
       expect(screen.queryByRole('dialog', { name: 'Form von Bayern München' })).toBeNull()
-      fireEvent.click(within(drawer).getByRole('button', { name: '‹ Zurück zur Tabelle' }))
+      fireEvent.click(within(drawer).getByRole('button', { name: 'Zurück zur Tabelle' }))
       expect(screen.queryByRole('dialog', { name: 'Form von Bayern München' })).toBeNull()
       expect(drawer.contains(document.activeElement)).toBe(true)
       return
@@ -1190,9 +1216,9 @@ describe('SportsWidget team pages', () => {
     const panel = within(await screen.findByRole('dialog', { name: 'Alex Coach' }))
     fireEvent.click(await panel.findByRole('button', { name: /Bayern München/ }))
     await panel.findByRole('heading', { name: 'Bayern München' })
-    fireEvent.click(panel.getByRole('button', { name: '‹ Zurück zu Alex Coach' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zu Alex Coach' }))
     expect(panel.getByRole('heading', { level: 3, name: 'Alex Coach' })).toBeTruthy()
-    fireEvent.click(panel.getByRole('button', { name: 'Zu den Suchergebnissen' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Suchergebnisse' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect((input as HTMLInputElement).value).toBe('Alex')
     expect(screen.getAllByRole('option')).toHaveLength(1)
@@ -1211,7 +1237,7 @@ describe('SportsWidget team pages', () => {
     fireEvent.click(panel.getByRole('button', { name: 'Finale' }))
     fireEvent.click(panel.getByRole('button', { name: 'Verein: Bayern München' }))
     await panel.findByRole('heading', { name: 'Bayern München' })
-    fireEvent.click(panel.getByRole('button', { name: '‹ Zurück zur Tabelle' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zur Tabelle' }))
     expect(panel.getByRole('button', { name: 'Finale' }).getAttribute('aria-pressed')).toBe('true')
     expect(panel.getByRole('tab', { name: 'Turnierbaum' }).getAttribute('aria-selected')).toBe('true')
   })
@@ -1244,7 +1270,7 @@ describe('SportsWidget team pages', () => {
     fireEvent.click(panel.getByText('Gegner 6'))
     expect(api.findMatch).toHaveBeenCalledWith('p6', expect.anything())
     expect(await panel.findByRole('tab', { name: 'Spielverlauf' })).toBeTruthy()
-    fireEvent.click(panel.getByRole('button', { name: '‹ Zurück zum Verein' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zum Verein' }))
     expect(await panel.findByRole('heading', { level: 3, name: 'Bayern München' })).toBeTruthy()
   })
 
@@ -1290,7 +1316,7 @@ describe('SportsWidget team pages', () => {
     fireEvent.click(neuer)
     expect(await panel.findByRole('heading', { name: 'Manuel Neuer' })).toBeTruthy()
     expect(api.loadPlayerProfile).toHaveBeenCalledWith('27299', 'de', expect.anything())
-    fireEvent.click(panel.getByRole('button', { name: '‹ Zurück zum Verein' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zum Verein' }))
     expect(panel.getByRole('tab', { name: 'Spiele' })).toBeTruthy()
   })
 
@@ -1312,7 +1338,7 @@ describe('SportsWidget team pages', () => {
     fireEvent.click(await panel.findByRole('button', { name: 'Verein: Bayern München' }))
     expect(await panel.findByRole('heading', { level: 3, name: 'Bayern München' })).toBeTruthy()
     expect(api.loadTeam).toHaveBeenCalledWith({ id: '9823' }, expect.anything())
-    fireEvent.click(panel.getByRole('button', { name: '‹ Zurück zur Tabelle' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zur Tabelle' }))
     expect(await panel.findByRole('button', { name: 'Verein: Bayern München' })).toBeTruthy()
     expect(panel.queryByRole('button', { name: 'Verein: SC Freiburg' })).toBeNull()
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -1322,13 +1348,14 @@ describe('SportsWidget team pages', () => {
     const tie = { home: { name: 'Bayern München', logo: null, winner: false, teamId: '9823' }, away: { name: 'Borussia Dortmund', logo: null, winner: false, teamId: '9789' }, homeScore: 2, awayScore: 1, games: [{ start: '2026-10-07T16:30:00Z', status: 'live' as const, homeScore: 2, awayScore: 1, note: null }], highlight: true }
     api.loadStandings.mockResolvedValue({ competition: 'soccer/ger.1', season: '2026-27', table: null, bracket: { rounds: [{ stage: '1/8', feedsNext: false, matchups: [tie] }] } })
     api.loadTeam.mockResolvedValue(dortmund)
+    await openLeague(/Bundesliga$/)
     fireEvent.click(screen.getByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' }))
     const match = within(await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' }))
     fireEvent.click(await match.findByRole('tab', { name: 'Turnierbaum' }))
     fireEvent.click(match.getByRole('button', { name: 'Verein: Borussia Dortmund' }))
     expect(await match.findByRole('heading', { level: 3, name: 'Borussia Dortmund' })).toBeTruthy()
     expect(api.loadTeam).toHaveBeenLastCalledWith({ id: '9789' }, expect.anything())
-    fireEvent.click(match.getByRole('button', { name: '‹ Zurück zum Spiel' }))
+    fireEvent.click(match.getByRole('button', { name: 'Zurück zum Spiel' }))
     expect(await match.findByRole('tab', { name: 'Turnierbaum' })).toBeTruthy()
   })
 
@@ -1336,17 +1363,19 @@ describe('SportsWidget team pages', () => {
     api.loadMatchDetails.mockResolvedValue({ ...matchWithTeams })
     api.loadTeam.mockResolvedValue(dortmund)
     renderWidget('en')
+    await openLeague(/Bundesliga$/)
     fireEvent.click(await screen.findByRole('button', { name: 'Statistics Bayern München vs Borussia Dortmund' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' }))
     fireEvent.click(await panel.findByRole('button', { name: /Borussia Dortmund/ }))
     expect(await panel.findByRole('heading', { level: 3, name: 'Borussia Dortmund' })).toBeTruthy()
     expect(api.loadTeam).toHaveBeenCalledWith({ id: '9789' }, expect.anything())
-    fireEvent.click(panel.getByRole('button', { name: '‹ Back to the match' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Back to the match' }))
     expect(await panel.findByRole('tab', { name: 'Line-Up' })).toBeTruthy()
     fireEvent.keyDown(document, { key: 'Escape' })
 
     api.loadMatchDetails.mockResolvedValue({ ...matchWithTeams, id: '3', home: { ...matchWithTeams.home, name: 'Sevilla FC' }, away: { ...matchWithTeams.away, name: 'Real Betis' }, homeTeamId: '8302', awayTeamId: '8603' })
     api.loadTeam.mockRejectedValue(Object.assign(new Error('not found'), { status: 404 }))
+    await openLeague(/LaLiga$/)
     fireEvent.click(screen.getByRole('button', { name: 'Statistics FC Sevilla vs Real Betis' }))
     const betis = within(await screen.findByRole('dialog', { name: /Real Betis/ }))
     fireEvent.click(await betis.findByRole('button', { name: 'Real Betis' }))
@@ -1439,6 +1468,7 @@ describe.each(['de', 'en'] as const)('visible panel exits (%s)', (language) => {
       : Promise.reject(new Error('offline')))
     renderWidget(language)
     fireEvent.click(await screen.findByRole('button', { name: /^Live/ }))
+    await openLeague(/Bundesliga$/)
     fireEvent.click(screen.getByRole('button', { name: language === 'de'
       ? 'Statistik Bayern München gegen Borussia Dortmund'
       : 'Statistics Bayern München vs Borussia Dortmund' }))
@@ -1446,7 +1476,7 @@ describe.each(['de', 'en'] as const)('visible panel exits (%s)', (language) => {
     if (state === 'failed') await panel.findByText(language === 'de'
       ? 'Die Spieldaten sind gerade nicht erreichbar.'
       : 'The match data is not reachable right now.')
-    const label = language === 'de' ? 'Zur Übersicht' : 'Back to overview'
+    const label = language === 'de' ? 'Übersicht' : 'Overview'
     const exit = panel.getByRole('button', { name: label })
     expect(exit.textContent).toContain(label)
     fireEvent.click(exit)
@@ -1468,7 +1498,7 @@ describe.each(['de', 'en'] as const)('visible panel exits (%s)', (language) => {
     if (state === 'failed') await panel.findByText(language === 'de'
       ? 'Die Tabelle ist gerade nicht erreichbar.'
       : 'The table is not reachable right now.')
-    const label = language === 'de' ? 'Zur Übersicht' : 'Back to overview'
+    const label = language === 'de' ? 'Übersicht' : 'Overview'
     const exit = panel.getByRole('button', { name: label })
     expect(exit.textContent).toContain(label)
     fireEvent.click(exit)
@@ -1502,7 +1532,7 @@ it.each(['club', 'player'] as const)('can repeatedly leave an unknown %s search 
     fireEvent.click(screen.getByRole('option', { name: /Unbekannt/ }))
     const panel = within(await screen.findByRole('dialog', { name: 'Unbekannt' }))
     await panel.findByRole('button', { name: 'Erneut versuchen' })
-    fireEvent.click(panel.getByRole('button', { name: 'Zu den Suchergebnissen' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Suchergebnisse' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect((input as HTMLInputElement).value).toBe('Unbekannt')
     expect(document.activeElement).toBe(input)
@@ -1515,6 +1545,7 @@ describe('mobile date return', () => {
     ['en', 'Next day', 'Back to today', 'Favourites'],
   ] as const)('returns explicitly to today while retaining the selected filter (%s)', async (language, nextDay, backToday, favoritesLabel) => {
     renderWidget(language)
+    await openLeague(/Bundesliga$/)
     await screen.findByRole('button', { name: language === 'de' ? 'Statistik Bayern München gegen Borussia Dortmund' : 'Statistics Bayern München vs Borussia Dortmund' })
     fireEvent.click(screen.getByRole('button', { name: favoritesLabel }))
     fireEvent.click(screen.getByRole('button', { name: nextDay }))

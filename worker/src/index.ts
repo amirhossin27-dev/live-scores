@@ -6,6 +6,7 @@ import { sendPush, type VapidKeys } from './webpush'
 
 interface Env {
   WATCHER: DurableObjectNamespace<Watcher>
+  SCOREBOARD: Fetcher
   API_BASE_URL: string
   VAPID_PUBLIC_KEY: string
   /** JWK of the private key, set with `npx wrangler secret put VAPID_PRIVATE_KEY`. */
@@ -22,7 +23,9 @@ export class Watcher extends DurableObject<Env> implements WatcherApi {
     return {
       store: new DurableStore(this.ctx.storage.kv),
       now: () => Date.now(),
-      api: (path) => fetch(base + path, { headers: { Accept: 'application/json', 'User-Agent': 'live-scores-push/1.0' }, signal: AbortSignal.timeout(90_000) }),
+      api: (path) => path.startsWith('/api/sports/scores?')
+        ? this.env.SCOREBOARD.fetch(new URL(path, 'https://live-scores-push.pk5g9j9v7s.workers.dev'))
+        : fetch(base + path, { headers: { Accept: 'application/json', 'User-Agent': 'live-scores-push/1.0' }, signal: AbortSignal.timeout(90_000) }),
       push: (sub, msg) => sendPush(sub, msg, vapid, Date.now()),
     }
   }

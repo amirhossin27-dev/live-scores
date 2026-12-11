@@ -43,6 +43,7 @@ export function SideDrawer({ title, subtitle, closeLabel, onClose, children, foo
     }
   })
   const navigation = useDetailNavigation()
+  const heading = navigation?.title ?? title
   useModal(backdrop, true, () => {
     if (!dismissible) return
     if (navigation?.depth) navigation.back()
@@ -59,14 +60,16 @@ export function SideDrawer({ title, subtitle, closeLabel, onClose, children, foo
         {aside && <section className="side-drawer-aside">{aside}</section>}
         <div className="side-drawer-main">
           <header className="side-drawer-header">
+            {navigation?.depth ? (
+              <button type="button" className="side-drawer-back" aria-label={navigation.backLabel} title={navigation.backLabel} onClick={navigation.back}>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+              </button>
+            ) : null}
             <div>
-              <h2 id={titleId}>{navigation?.title ?? title}</h2>
-              {subtitle && <p>{subtitle}</p>}
+              <h2 id={titleId} title={heading}>{heading}</h2>
+              {!navigation?.depth && subtitle && <p>{subtitle}</p>}
             </div>
-            <nav className="side-drawer-actions" aria-label={closeLabel}>
-            {navigation?.depth ? <button type="button" className="side-drawer-back" onClick={navigation.back}>‹ {navigation.backLabel}</button> : null}
-            <button type="button" className="side-drawer-close" aria-label={closeLabel} title={closeLabel} onClick={onClose}><span aria-hidden="true">×</span><span>{closeLabel}</span></button>
-            </nav>
+            <button type="button" className="side-drawer-close" onClick={onClose}>{closeLabel}</button>
           </header>
           <div className="side-drawer-body">{children}</div>
           {footer && <footer className="side-drawer-footer">{footer}</footer>}

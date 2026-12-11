@@ -6,6 +6,7 @@
   "compatibility_date": "2026-11-01",
   "triggers": { "crons": ["* * * * *"] },
   "durable_objects": { "bindings": [{ "name": "WATCHER", "class_name": "Watcher" }] },
+  "services": [{ "binding": "SCOREBOARD", "service": "live-scores-push" }],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Watcher"] }],
   // Public values only. The private VAPID key is the secret VAPID_PRIVATE_KEY (wrangler secret put).
   "vars": {

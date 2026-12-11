@@ -2,14 +2,14 @@ import { detectEvents, stateOf } from './events'
 import { buildEventMessage, outageMessage, recoveryMessage, type PushMessage } from './messages'
 import { apiDaysFor, berlinDay, inWindow, scheduleDays, watchedMatches, type MatchStatus, type ScheduledMatch } from './schedule'
 import type { Store } from './store'
-import { endpointKey, parseRegistration, type DeviceRecord } from './subscriptions'
+import { endpointKey, maxCompetitions, parseRegistration, type DeviceRecord } from './subscriptions'
 import type { ApiMatch, ApiScores, MatchEvent, MatchState } from './types'
 import type { PushSubscriptionJSON } from './webpush'
 
 export interface WatcherDeps {
   store: Store
   now: () => number
-  /** GET on the Render API, `path` starts with `/api/`. */
+  /** GET on the scoreboard worker or the match detail API, `path` starts with `/api/`. */
   api: (path: string) => Promise<Response>
   push: (sub: PushSubscriptionJSON, msg: PushMessage) => Promise<{ status: number }>
 }
@@ -41,9 +41,18 @@ const devicesOf = (store: Store) => [...store.list<DeviceRecord>('device:').valu
 
 async function readScores(deps: WatcherDeps, competitions: string[], day: string): Promise<{ matches: Map<string, ApiMatch>; failed: boolean }> {
   const matches = new Map<string, ApiMatch>()
+  if (competitions.length > maxCompetitions) {
+    let failed = false
+    for (let offset = 0; offset < competitions.length; offset += maxCompetitions) {
+      const result = await readScores(deps, competitions.slice(offset, offset + maxCompetitions), day)
+      for (const [key, match] of result.matches) matches.set(key, match)
+      if (result.failed) failed = true
+    }
+    return { matches, failed }
+  }
   try {
     const response = await deps.api(`/api/sports/scores?competitions=${competitions.map(encodeURIComponent).join(',')}&date=${day}`)
-    if (!response.ok) throw new Error(`Render antwortet mit HTTP ${response.status}`)
+    if (!response.ok) throw new Error(`Spielstanddienst antwortet mit HTTP ${response.status}`)
     const scores = await response.json() as ApiScores
     for (const competition of scores.competitions ?? []) {
       if (scores.failed?.includes(competition.id)) continue
