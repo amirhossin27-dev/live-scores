@@ -20,6 +20,15 @@ body{margin:0;min-width:0}h1,h2,h3,p{margin-top:0}button,input,select,textarea{f
 }
 
 
+/* Give phone controls a little space below the translucent status bar.
+   The detail drawer receives the same top inset through its portal. */
+@media (pointer: coarse) and (max-width: 600px),
+       (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .standalone:not(.is-embedded) {
+    --app-safe-top: calc(env(safe-area-inset-top, 0px) + 20px);
+  }
+}
+
 .app-title { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .app-tools { display: flex; align-items: center; gap: 2px; flex: none; }
 .app-tools button { min-width: 44px; min-height: 44px; padding: 6px; border: 0; background: transparent; font-size: 13px; }
