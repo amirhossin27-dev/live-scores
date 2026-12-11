@@ -1,9 +1,9 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { useSportsScores } from './sportsHooks'
+import { useMatchDetails, useSportsScores } from './sportsHooks'
 import { readScoreSnapshot, saveScoreSnapshot } from './sportsScoreCache'
 import type { SportsScores } from './sportsApi'
-const api = vi.hoisted(() => ({ loadSportsScores: vi.fn() }))
+const api = vi.hoisted(() => ({ loadSportsScores: vi.fn(), loadMatchDetails: vi.fn() }))
 vi.mock('./sportsApi', () => api)
 vi.mock('../../services/platformApi', () => ({ apiBaseUrl: 'https://api.test' }))
 const ids = ['soccer/ger.1']
@@ -14,8 +14,42 @@ function scores(score = '2', selected = ids): SportsScores {
   return { date, failed: [], competitions: selected.map(id => ({ id, name: id, matches: [{ id: 'm', start: '2026-11-15T18:00:00Z', status: 'live', statusText: '67', title: null, detail: null, home: { name: 'Bayern', shortName: null, logo: null, score, winner: null }, away: { name: 'Dortmund', shortName: null, logo: null, score: '1', winner: null } }] })) }
 }
 const homeScore = (data: SportsScores | null) => data?.competitions[0].matches[0]?.home?.score
-beforeEach(() => { localStorage.clear(); api.loadSportsScores.mockReset(); vi.spyOn(Date, 'now').mockReturnValue(time) })
+beforeEach(() => { localStorage.clear(); api.loadSportsScores.mockReset(); api.loadMatchDetails.mockReset(); vi.spyOn(Date, 'now').mockReturnValue(time) })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); localStorage.clear() })
+it('retries a failed match once, then lets the user retry immediately', async () => {
+  vi.useFakeTimers()
+  api.loadMatchDetails.mockRejectedValue(new Error('502'))
+  const { result } = renderHook(() => useMatchDetails(ids[0], '42'))
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+  expect(api.loadMatchDetails).toHaveBeenCalledTimes(2)
+  expect(result.current.failed).toBe(true)
+  api.loadMatchDetails.mockResolvedValue({ id: '42', status: 'finished' })
+  await act(async () => result.current.retry())
+  expect(result.current.failed).toBe(false)
+  expect(result.current.details?.id).toBe('42')
+})
+it('keeps live details during an outage, recovers and stops at full time', async () => {
+  vi.useFakeTimers()
+  api.loadMatchDetails.mockResolvedValueOnce({ status: 'live' }).mockRejectedValueOnce(new Error('502')).mockResolvedValue({ status: 'finished' })
+  const { result } = renderHook(() => useMatchDetails(ids[0], '42'))
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+  expect(result.current.details?.status).toBe('live')
+  expect(result.current.failed).toBe(true)
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+  expect(result.current.details?.status).toBe('finished')
+  expect(result.current.failed).toBe(false)
+  expect(api.loadMatchDetails).toHaveBeenCalledTimes(3)
+})
+it('cancels the pending retry when another match opens', async () => {
+  vi.useFakeTimers()
+  api.loadMatchDetails.mockRejectedValueOnce(new Error('502')).mockResolvedValue({ id: '43', status: 'finished' })
+  const { result, rerender } = renderHook(({ id }) => useMatchDetails(ids[0], id), { initialProps: { id: '42' } })
+  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  rerender({ id: '43' })
+  await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+  expect(result.current.details?.id).toBe('43')
+  expect(api.loadMatchDetails).toHaveBeenCalledTimes(2)
+})
 it('hydrates immediately after remount, refreshes behind visible data, and replaces it on success', async () => {
   api.loadSportsScores.mockResolvedValue(scores())
   const first = renderHook(() => useSportsScores(ids, date))

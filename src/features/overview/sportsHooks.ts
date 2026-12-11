@@ -113,6 +113,8 @@ export function useMatchDetails(competition: string, id: string) {
     const controller = new AbortController()
     const requestKey = `${competition}|${id}`
     let timer = 0
+    let initialRetry = true
+    let live = false
 
     function run() {
       if (document.visibilityState === 'hidden') {
@@ -121,12 +123,21 @@ export function useMatchDetails(competition: string, id: string) {
       }
       loadMatchDetails(competition, id, controller.signal)
         .then((details) => {
+          if (controller.signal.aborted) return
           setLoaded({ key: requestKey, details })
           setFailedKey(null)
-          if (details.status === 'live') timer = window.setTimeout(run, liveRefreshMs)
+          live = details.status === 'live'
+          if (live) timer = window.setTimeout(run, liveRefreshMs)
         })
         .catch(() => {
-          if (!controller.signal.aborted) setFailedKey(requestKey)
+          if (controller.signal.aborted) return
+          setFailedKey(requestKey)
+          // Retry opening once. A missed live update must not stop the regular refresh.
+          if (live) timer = window.setTimeout(run, liveRefreshMs)
+          else if (initialRetry) {
+            initialRetry = false
+            timer = window.setTimeout(run, 5_000)
+          }
         })
     }
 
@@ -142,7 +153,7 @@ export function useMatchDetails(competition: string, id: string) {
     details,
     failed: failedKey === key,
     loading: details === null && failedKey !== key,
-    retry: () => setAttempt((value) => value + 1),
+    retry: () => { setFailedKey(null); setAttempt((value) => value + 1) },
   }
 }
 

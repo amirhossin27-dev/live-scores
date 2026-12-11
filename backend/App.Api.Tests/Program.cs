@@ -4,6 +4,77 @@ using Microsoft.Extensions.Caching.Memory;
 using Standalone.Api.Services;
 
 var failed = 0;
+const string summary = """
+    {"header":{"competitions":[{"id":"42","date":"2026-12-06T14:30Z","competitors":[
+        {"homeAway":"home","team":{"displayName":"Schalke 04"},"score":"1"},
+        {"homeAway":"away","team":{"displayName":"Borussia Dortmund"},"score":"2"}]}]}}
+    """;
+foreach (var status in new[] { HttpStatusCode.Forbidden, HttpStatusCode.ServiceUnavailable })
+await Run($"HTTP {(int)status} uses the alternate ESPN summary and caches the result", async () =>
+{
+    using var cache = new MemoryCache(new MemoryCacheOptions());
+    var hosts = new List<string>();
+    using var http = new HttpClient(new FixtureHandler(uri =>
+    {
+        Equal("/apis/site/v2/sports/soccer/ger.1/summary?event=42", uri.PathAndQuery);
+        hosts.Add(uri.Host);
+        return uri.Host == "site.web.api.espn.com" ? summary : null;
+    }, status));
+    var service = new SportsService(http, cache);
+    for (var i = 0; i < 2; i++)
+    {
+        var details = await service.GetMatchAsync("soccer/ger.1", "42", CancellationToken.None);
+        Equal("Borussia Dortmund", details?.Away.Name);
+    }
+    Equal("site.api.espn.com,site.web.api.espn.com", string.Join(",", hosts));
+});
+await Run("a rate limit does not cause a second request to ESPN", async () =>
+{
+    using var cache = new MemoryCache(new MemoryCacheOptions());
+    var requests = 0;
+    using var http = new HttpClient(new FixtureHandler(_ => { requests++; return null; }, HttpStatusCode.TooManyRequests));
+    var service = new SportsService(http, cache);
+    Equal(null, await service.GetMatchAsync("soccer/ger.1", "42", CancellationToken.None));
+    Equal(1, requests);
+});
+await Run("a failed match can be retried immediately without accepting another event", async () =>
+{
+    using var cache = new MemoryCache(new MemoryCacheOptions());
+    var requests = 0;
+    using var http = new HttpClient(new FixtureHandler(_ => ++requests switch
+    {
+        1 => "not json",
+        2 => summary.Replace("42", "43"),
+        _ => summary,
+    }));
+    var service = new SportsService(http, cache);
+    Equal(null, await service.GetMatchAsync("soccer/ger.1", "42", CancellationToken.None));
+    Equal(2, requests);
+    Equal("42", (await service.GetMatchAsync("soccer/ger.1", "42", CancellationToken.None))?.Id);
+    Equal(3, requests);
+});
+await Run("canceling a match stops the fallback and does not cache the failure", async () =>
+{
+    using var cache = new MemoryCache(new MemoryCacheOptions());
+    using var stop = new CancellationTokenSource();
+    var requests = 0;
+    using var http = new HttpClient(new FixtureHandler(_ =>
+    {
+        if (++requests > 1) return summary;
+        stop.Cancel();
+        throw new TaskCanceledException();
+    }));
+    var service = new SportsService(http, cache);
+    try
+    {
+        await service.GetMatchAsync("soccer/ger.1", "42", stop.Token);
+        throw new Exception("Expected cancellation");
+    }
+    catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+    Equal(1, requests);
+    Equal("42", (await service.GetMatchAsync("soccer/ger.1", "42", CancellationToken.None))?.Id);
+});
+
 await Run("match details merge coach dismissals from both sources in match order", async () =>
 {
     using var cache = new MemoryCache(new MemoryCacheOptions());
@@ -332,12 +403,12 @@ static async Task<SportsStandings?> SourceStandings(string competition, string e
     return await new SportsService(http, cache, new FotMobService(http, cache)).GetStandingsAsync(competition, null, CancellationToken.None, requestedSeason);
 }
 
-sealed class FixtureHandler(Func<Uri, string?> response) : HttpMessageHandler
+sealed class FixtureHandler(Func<Uri, string?> response, HttpStatusCode failure = HttpStatusCode.ServiceUnavailable) : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var json = response(request.RequestUri!);
-        return Task.FromResult(new HttpResponseMessage(json is null ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK)
+        return Task.FromResult(new HttpResponseMessage(json is null ? failure : HttpStatusCode.OK)
         {
             Content = new StringContent(json ?? "unavailable"),
         });

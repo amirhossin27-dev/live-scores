@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Caching.Memory;
@@ -161,44 +162,72 @@ public sealed partial class SportsService(HttpClient http, IMemoryCache cache, F
     /// </summary>
     public async Task<SportsMatchDetails?> GetMatchAsync(string competition, string id, CancellationToken cancellationToken)
     {
-        return await cache.GetOrCreateAsync($"sports:match:{competition}:{id}", async entry =>
+        var key = $"sports:match:{competition}:{id}";
+        if (cache.TryGetValue(key, out SportsMatchDetails? cached)) return cached;
+
+        // A transient failure must not block "Try again" or overwrite a concurrent success.
+        var details = await LoadSummaryAsync(competition, id, cancellationToken);
+        if (details is null) return null;
+        if (fotMob is not null && competition.StartsWith("soccer/", StringComparison.Ordinal))
         {
             try
             {
-                using var response = await http.GetAsync($"https://site.api.espn.com/apis/site/v2/sports/{competition}/summary?event={id}", cancellationToken);
-                response.EnsureSuccessStatusCode();
-                var details = ParseSummary(competition, await response.Content.ReadAsStringAsync(cancellationToken));
-                if (details is not null && fotMob is not null && competition.StartsWith("soccer/", StringComparison.Ordinal))
+                var facts = await fotMob.GetMatchFactsAsync(details.Start, details.Home.Name, details.Away.Name, details.Status == "live", cancellationToken);
+                if (facts is not null)
                 {
-                    var facts = await fotMob.GetMatchFactsAsync(details.Start, details.Home.Name, details.Away.Name, details.Status == "live", cancellationToken);
-                    if (facts is not null)
+                    // FotMob writes the stadium and the city in the local language and knows the referee's nationality
+                    details = details with
                     {
-                        // FotMob writes the stadium and the city in the local language and knows the referee's nationality
-                        details = details with
-                        {
-                            Lineups = facts.Lineups.Count > 0 ? facts.Lineups : details.Lineups,
-                            Events = WithCoachDismissals(details.Events, facts.CoachDismissals),
-                            Referee = facts.Referee ?? details.Referee,
-                            Venue = facts.Stadium ?? details.Venue,
-                            City = facts.Stadium is not null ? facts.City : details.City,
-                            VenueCountry = facts.StadiumCountry,
-                            HomeTeamId = facts.HomeTeamId,
-                            AwayTeamId = facts.AwayTeamId,
-                        };
-                    }
+                        Lineups = facts.Lineups.Count > 0 ? facts.Lineups : details.Lineups,
+                        Events = WithCoachDismissals(details.Events, facts.CoachDismissals),
+                        Referee = facts.Referee ?? details.Referee,
+                        Venue = facts.Stadium ?? details.Venue,
+                        City = facts.Stadium is not null ? facts.City : details.City,
+                        VenueCountry = facts.StadiumCountry,
+                        HomeTeamId = facts.HomeTeamId,
+                        AwayTeamId = facts.AwayTeamId,
+                    };
                 }
-
-                entry.AbsoluteExpirationRelativeToNow = details is null ? FailureCache : details.Status == "live" ? LiveCache : details.Status == "finished" ? OtherDayCache : TodayCache;
-                return details;
             }
-            catch (Exception exception) when (exception is HttpRequestException or JsonException or InvalidOperationException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+            catch (Exception exception) when (MatchSourceFailure(exception, cancellationToken))
             {
-                System.Diagnostics.Trace.TraceWarning("Data source request failed: {0}", exception.GetType().Name);
-                entry.AbsoluteExpirationRelativeToNow = FailureCache;
-                return null;
+                System.Diagnostics.Trace.TraceWarning("Optional match facts unavailable: {0}", exception.GetType().Name);
             }
-        });
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return cache.Set(key, details, details.Status == "live" ? LiveCache : details.Status == "finished" ? OtherDayCache : TodayCache);
     }
+
+    private static readonly string[] SummaryHosts = ["site.api.espn.com", "site.web.api.espn.com"];
+
+    private async Task<SportsMatchDetails?> LoadSummaryAsync(string competition, string id, CancellationToken cancellationToken)
+    {
+        // The two public ESPN feeds share the summary format but can fail independently.
+        foreach (var host in SummaryHosts)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                using var response = await http.GetAsync($"https://{host}/apis/site/v2/sports/{competition}/summary?event={id}", cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                {
+                    if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.RequestTimeout or >= HttpStatusCode.InternalServerError) continue;
+                    return null; // In particular, respect rate limits and definitive client errors.
+                }
+                var details = ParseSummary(competition, await response.Content.ReadAsStringAsync(cancellationToken));
+                if (details?.Id == id) return details;
+            }
+            catch (Exception exception) when (MatchSourceFailure(exception, cancellationToken))
+            {
+                System.Diagnostics.Trace.TraceWarning("Match summary from {0} unavailable: {1}", host, exception.GetType().Name);
+            }
+        }
+        return null;
+    }
+
+    private static bool MatchSourceFailure(Exception exception, CancellationToken cancellationToken) =>
+        !cancellationToken.IsCancellationRequested && exception is HttpRequestException or JsonException or InvalidOperationException or TaskCanceledException;
 
     // ---------- Parsing (static, so that it can be tested without a network) ----------
 
