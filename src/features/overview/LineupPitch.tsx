@@ -20,7 +20,7 @@ const copy = {
     subIn: (minute: number) => `eingewechselt ${minute}.`,
     profile: (name: string) => `Profil von ${name}`,
     noLineups: 'Die Aufstellungen sind noch nicht bekannt.',
-    noRatings: 'Für dieses Spiel sind keine Noten oder Spielerprofile verfügbar. Die Positionen stammen aus der Formation.',
+    noRatings: 'Für dieses Spiel sind keine Noten verfügbar. Die Positionen stammen aus der Formation.',
     rating: 'Note',
     goals: (count: number) => (count === 1 ? 'Tor' : `${count} Tore`),
     yellow: 'Gelbe Karte',
@@ -39,7 +39,7 @@ const copy = {
     subIn: (minute: number) => `subbed on ${minute}'`,
     profile: (name: string) => `Profile of ${name}`,
     noLineups: 'The line-ups are not known yet.',
-    noRatings: 'Ratings and player profiles are not available for this match. Positions are based on the formation.',
+    noRatings: 'Ratings are not available for this match. Positions are based on the formation.',
     rating: 'Rating',
     goals: (count: number) => (count === 1 ? 'Goal' : `${count} goals`),
     yellow: 'Yellow card',
@@ -161,9 +161,7 @@ function PitchPlayer({ player, side, marks, t, locale, language, onOpen, onOpenC
   const label = details ? `${player.name} (${player.jersey ?? '–'}), ${details}` : `${player.name} (${player.jersey ?? '–'})`
   return (
     <span className={`lp-player is-${side}`} style={style}>
-      {player.profileId
-        ? <button type="button" className="lp-player-open" aria-label={`${label} – ${t.profile(player.name)}`} title={t.profile(player.name)} onClick={() => onOpen(player)}>{content}</button>
-        : <span className="lp-player-open" role="img" aria-label={label}>{content}</span>}
+      <button type="button" className="lp-player-open" aria-label={`${label} – ${t.profile(player.name)}`} title={t.profile(player.name)} onClick={() => onOpen(player)}>{content}</button>
       <span className="lp-status">
         <LineupFlag className="lp-country-slot" country={player.country ?? null} language={language} t={t} onOpen={onOpenCountry} />
         <span className="lp-rating-slot"><Rating value={player.rating} locale={locale} className="lp-rating" /></span>
@@ -205,9 +203,7 @@ function BenchList({ lineup, team, coachCards, marks, t, locale, language, onOpe
                 <>
                   <span className="md-jersey">{player.jersey ?? ''}</span>
                   <LineupFlag className="lp-bench-flag" country={player.country ?? null} language={language} t={t} onOpen={onOpenCountry} />
-                  {player.profileId
-                    ? <button type="button" className="lp-bench-identity" title={t.profile(player.name)} onClick={() => onOpen(player)}>{identity}</button>
-                    : <span className="lp-bench-identity">{identity}</span>}
+                  <button type="button" className="lp-bench-identity" title={t.profile(player.name)} onClick={() => onOpen(player)}>{identity}</button>
                   <span className="lp-bench-sub">{player.subIn !== null && <small className="lp-on" title={t.subIn(player.subIn)}>↑{player.subIn}′</small>}</span>
                   <span className="lp-bench-rating"><Rating value={player.rating} locale={locale} /></span>
                 </>

@@ -432,6 +432,7 @@ interface TeamProfileProps {
   /** Shown as "back" when the page was opened from a match panel. */
   onBack?: () => void
   backLabel?: string
+  fallback?: ReactNode
 }
 
 /**
@@ -441,7 +442,7 @@ interface TeamProfileProps {
 export function TeamProfile(props: TeamProfileProps) {
   return <DetailBoundary><TeamContent {...props} /></DetailBoundary>
 }
-function TeamContent({ team: current, language, locale, onBack, backLabel }: TeamProfileProps) {
+function TeamContent({ team: current, language, locale, onBack, backLabel, fallback }: TeamProfileProps) {
   const t = copy[language === 'de' ? 'de' : 'en']
   const { team, missing, loading, retry } = useTeam(current)
   const [tab, setTab] = useState<Tab>('matches')
@@ -465,7 +466,7 @@ function TeamContent({ team: current, language, locale, onBack, backLabel }: Tea
   if (!team) {
     body = loading
       ? <p className="md-empty" aria-live="polite">{t.loading}</p>
-      : <div className="md-empty" aria-live="polite"><span>{missing ? t.notFound : t.down}</span> <button type="button" className="sp-text-button" onClick={retry}>{t.retry}</button></div>
+      : <>{fallback}<div className="md-empty" aria-live="polite"><span>{missing ? t.notFound : t.down}</span> <button type="button" className="sp-text-button" onClick={retry}>{t.retry}</button></div></>
   } else {
     const facts: [string, ReactNode][] = []
     if (team.venue) facts.push([t.stadium, [team.venue, team.city].filter(Boolean).join(', ') + (team.capacity ? ` · ${t.seats(new Intl.NumberFormat(locale).format(team.capacity))}` : '')])

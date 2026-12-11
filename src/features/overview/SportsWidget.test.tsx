@@ -400,6 +400,50 @@ describe('SportsWidget', () => {
     return { name, jersey, position: null, x: null, y: null, rating: null, profileId: null, subIn: null, subOut: null, captain: false, ...rest }
   }
 
+  it.each(['missing IDs', 'profile requests return 502'])('opens team and player match data when %s', async (failure) => {
+    const hasIds = failure !== 'missing IDs'
+    if (hasIds) {
+      const error = Object.assign(new Error('Unavailable'), { status: 502 })
+      api.loadPlayerProfile.mockRejectedValueOnce(error).mockRejectedValueOnce(error)
+      api.loadTeam.mockRejectedValueOnce(error)
+    }
+    api.loadMatchDetails.mockResolvedValue(hasIds ? details : {
+      ...details,
+      homeTeamId: null,
+      awayTeamId: null,
+      lineups: details.lineups.map((lineup) => ({
+        ...lineup,
+        source: 'espn',
+        starters: lineup.starters.map((entry) => ({ ...entry, profileId: null, rating: null })),
+        bench: lineup.bench.map((entry) => ({ ...entry, profileId: null })),
+      })),
+    })
+
+    renderWidget()
+    await openLeague(/Bundesliga$/)
+    fireEvent.click(screen.getByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' }))
+    const panel = within(await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' }))
+
+    fireEvent.click(await panel.findByRole('button', { name: 'Harry Kane' }))
+    expect(await panel.findByRole('heading', { level: 3, name: 'Harry Kane' })).toBeTruthy()
+    expect(panel.getByText('Rückennummer').nextElementSibling?.textContent).toBe('9')
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zum Spiel' }))
+    fireEvent.click(panel.getByRole('tab', { name: 'Aufstellung' }))
+
+    fireEvent.click(panel.getByRole('button', { name: 'Bayern München' }))
+    expect(await panel.findByRole('heading', { level: 3, name: 'Bayern München' })).toBeTruthy()
+    expect(panel.getByText('Formation').nextElementSibling?.textContent).toBe('4-2-3-1')
+    fireEvent.click(within(panel.getByRole('table', { name: 'Ersatzbank' })).getByRole('button', { name: 'Sven Ulreich' }))
+    expect(await panel.findByRole('heading', { level: 3, name: 'Sven Ulreich' })).toBeTruthy()
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zu Bayern München' }))
+    expect(panel.getByRole('table', { name: 'Startelf' })).toBeTruthy()
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zum Spiel' }))
+    expect(panel.getByRole('tab', { name: 'Aufstellung' }).getAttribute('aria-selected')).toBe('true')
+
+    expect(api.loadTeam).toHaveBeenCalledTimes(hasIds ? 1 : 0)
+    expect(api.loadPlayerProfile).toHaveBeenCalledTimes(hasIds ? 2 : 0)
+  })
+
   const profile: SportsPlayerProfile = {
     id: '9002',
     name: 'Harry Kane',

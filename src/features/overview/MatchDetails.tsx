@@ -9,7 +9,7 @@ import { localeFor } from './overviewCopy'
 import { FootballIcon } from './FootballIcon'
 import { LineupPitch } from './LineupPitch'
 import './matchStatistics.css'
-import { PlayerProfile } from './PlayerProfile'
+import { MatchPlayerProfile, MatchTeamProfile } from './MatchProfiles'
 import { Broadcasts } from './Broadcasts'
 import { CountryFlag } from './CountryFlag'
 import { TeamProfile } from './TeamProfile'
@@ -225,11 +225,11 @@ function phaseOf(minute: string) {
   return value <= 45 ? 1 : value <= 90 ? 2 : 3
 }
 
-/** A name of the timeline: a button to the player profile when the line-ups (FotMob) know the player. */
+/** A timeline name links to the player when it matches the line-up. */
 function Person({ name, sides, lineups, t, onOpen }: { name: string | null; sides: ('home' | 'away')[]; lineups: SportsLineup[]; t: Copy; onOpen: (player: SportsPlayer) => void }) {
   if (!name) return <>–</>
   const player = findPlayer(lineups, sides, name)
-  return player?.profileId
+  return player
     ? <button type="button" className="md-person" title={t.profile(name)} onClick={() => onOpen(player)}>{name}</button>
     : <>{name}</>
 }
@@ -338,10 +338,6 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
   const [chosenTab, setChosenTab] = useState<Tab | null>(null)
   const navigation = useDetailNavigation()!
   const openTeam = (id: string, label = t.backToMatch) => navigation.push({ backLabel: label, content: <TeamProfile team={{ id }} language={language} locale={locale} backLabel={label} onBack={navigation.back} /> })
-  const openPlayer = (player: SportsPlayer) => {
-    if (!player.profileId) return
-    navigation.push({ backLabel: t.backToMatch, content: <PlayerProfile id={player.profileId} name={player.name} language={language} locale={locale} backLabel={t.backToMatch} onBack={navigation.back} /> })
-  }
   const openCountry = (country: SportsCountry) => navigation.push({ backLabel: t.backToMatch, content: <NationalTeamProfile country={country} language={language} backLabel={t.backToMatch} /> })
   const time = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), [locale])
 
@@ -350,6 +346,11 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
   const away = details?.away ?? match.away
   const homeName = home ? teamName(home.name, language) : ''
   const awayName = away ? teamName(away.name, language) : ''
+  const openPlayer = (player: SportsPlayer) => {
+    const lineup = details?.lineups.find(({ starters, bench, coachId }) => starters.includes(player) || bench.includes(player) || (player.profileId && player.profileId === coachId))
+    const club = lineup?.side === 'home' ? homeName : lineup?.side === 'away' ? awayName : ''
+    navigation.push({ backLabel: t.backToMatch, content: <MatchPlayerProfile player={player} club={club} language={language} locale={locale} backLabel={t.backToMatch} /> })
+  }
   const lines = details ? statLines(details, football, language, locale) : []
   // Football opens on the timeline; the other sports only have statistics. After them the table (football: and the top scorers) and the tree, once loaded.
   const standingsTabs = standingsViews(standings).map((view) => ({ id: view as Tab, label: t[view] }))
@@ -401,11 +402,15 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
   const scored = (details?.status ?? match.status) === 'live' || (details?.status ?? match.status) === 'finished'
   // Football names the stadium at the top of the timeline (with the referee); the other sports at the bottom.
   const place = details && !football ? [details.venue, details.city].filter(Boolean).join(', ') : ''
-  // The crests and names open the team page (football, when FotMob has the match).
-  const teamButton = (side: 'home' | 'away', content: ReactNode, name: string) => {
+  const teamButton = (side: 'home' | 'away', team: SportsSide | null, name: string) => {
+    const content = <>{team && <Crest side={team} />}<strong>{name}</strong></>
     const id = side === 'home' ? details?.homeTeamId : details?.awayTeamId
-    return football && id
-      ? <button type="button" className="md-side md-team-link" title={t.openTeam(name)} onClick={() => openTeam(id)}>{content}</button>
+    const lineup = details?.lineups.find((item) => item.side === side)
+    return football && details && team
+      ? <button type="button" className="md-side md-team-link" title={t.openTeam(name)} onClick={() => navigation.push({
+        backLabel: t.backToMatch,
+        content: <MatchTeamProfile team={team} profileId={id} competition={competitionLabel} lineup={lineup} language={language} locale={locale} backLabel={t.backToMatch} />,
+      })}>{content}</button>
       : <span className="md-side" title={name}>{content}</span>
   }
 
@@ -413,12 +418,12 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
     <>
       <DetailBack onBack={onBack} label={backLabel ?? t.back} />
       <div className={`md-head is-${details?.status ?? match.status}`}>
-        {teamButton('home', <>{home && <Crest side={home} />}<strong>{homeName}</strong></>, homeName)}
+        {teamButton('home', home, homeName)}
         <span className="md-result">
           <b>{scored ? `${home?.score ?? '–'} : ${away?.score ?? '–'}` : '– : –'}</b>
           <small>{details ? statusLabel(details, t, time) : ''}</small>
         </span>
-        {teamButton('away', <>{away && <Crest side={away} />}<strong>{awayName}</strong></>, awayName)}
+        {teamButton('away', away, awayName)}
       </div>
 
       <SportsTabs tabs={tabs} active={tab} label={competitionLabel} onSelect={(id) => { setChosenTab(id) }}>

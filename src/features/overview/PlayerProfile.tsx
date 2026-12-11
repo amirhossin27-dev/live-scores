@@ -837,6 +837,7 @@ interface PlayerProfileProps {
   locale: string
   onBack: () => void
   backLabel?: string
+  fallback?: ReactNode
   /** A club name of the profile opens the team page. */
   onOpenTeam?: (id: string) => void
 }
@@ -847,7 +848,7 @@ function ProfilePortrait({ id, name }: { id: string; name: string }) {
 }
 
 /** The profile of a player or a coach, shown in the panel instead of the match or the team until "back". */
-export function PlayerProfile({ id, name, language, locale, onBack, backLabel, onOpenTeam }: PlayerProfileProps) {
+export function PlayerProfile({ id, name, language, locale, onBack, backLabel, fallback, onOpenTeam }: PlayerProfileProps) {
   const t = copy[language === 'de' ? 'de' : 'en']
   const navigation = useDetailNavigation()
   const openTeam = navigation ? (teamId: string) => {
@@ -867,7 +868,7 @@ export function PlayerProfile({ id, name, language, locale, onBack, backLabel, o
   if (!profile) {
     body = loading
       ? <p className="md-empty" aria-live="polite">{t.loading}</p>
-      : <div className="md-empty" aria-live="polite"><span>{t.down}</span> <button type="button" className="sp-text-button" onClick={retry}>{t.retry}</button></div>
+      : <>{fallback}<div className="md-empty" aria-live="polite"><span>{t.down}</span> <button type="button" className="sp-text-button" onClick={retry}>{t.retry}</button></div></>
   } else {
     const current = profile.coachCareer?.find((stint) => stint.active)
     body = (
