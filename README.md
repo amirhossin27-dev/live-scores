@@ -28,6 +28,15 @@ npm run build
 dotnet build backend/App.Api -c Release
 ```
 
+Für lokale Tests mit den ergänzenden Profilen aus OpenFootballBase wird zuerst der Datenexport ausgeführt. Voraussetzung ist Python 3.11 oder neuer mit `duckdb==2.0.1`. GitHub Pages erzeugt die Dateien vor dem Build automatisch.
+
+```powershell
+python scripts/export-open-football-base.py
+npm run build
+```
+
+Der Export beschränkt sich auf die Bundesliga und 2. Bundesliga der im Skript angegebenen Saison. Für eine Aktualisierung werden Release, SHA-256 und bei Saisonwechsel die Saison im Skript angepasst. Die Profile verlinken den Datenstand, die Wikipedia-Revisionen und die CC-BY-SA-4.0-Lizenz. [OpenFootballBase-Daten](https://github.com/florentfougeres/OpenFootballBase-Data)
+
 ## Kostenlos veroeffentlichen
 
 GitHub Actions prueft Tests und Builds und veroeffentlicht `main` ueber GitHub Pages. Ein erstes Render-Deployment braucht einen persoenlichen Render-Login und die Verbindung dieses Repositories.

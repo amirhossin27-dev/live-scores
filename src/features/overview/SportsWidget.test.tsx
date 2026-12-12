@@ -76,6 +76,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  vi.unstubAllGlobals()
   window.localStorage.clear()
 })
 
@@ -401,6 +402,7 @@ describe('SportsWidget', () => {
   }
 
   it.each(['missing IDs', 'profile requests return 502'])('opens team and player match data when %s', async (failure) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 404 })))
     const hasIds = failure !== 'missing IDs'
     if (hasIds) {
       const error = Object.assign(new Error('Unavailable'), { status: 502 })
@@ -442,6 +444,48 @@ describe('SportsWidget', () => {
 
     expect(api.loadTeam).toHaveBeenCalledTimes(hasIds ? 1 : 0)
     expect(api.loadPlayerProfile).toHaveBeenCalledTimes(hasIds ? 2 : 0)
+  })
+
+  it('adds OpenFootballBase data to a matched club and player and falls back on a conflicting shirt number', async () => {
+    const wiki = { title: 'Season page', url: 'https://en.wikipedia.org/w/index.php?oldid=123' }
+    const kane = {
+      name: 'Harry Kane', qid: 'Q969725', shirt: 9, position: 'FW', nationality: 'England', attested: true,
+      stint: 'unknown', stintDate: null, birthDate: '1993-07-28', birthPlace: 'London, England', heightCm: 188,
+      career: [{ years: '2009–2023', club: 'Tottenham Hotspur', loan: false, source: wiki }], source: wiki,
+    }
+    const snapshot = {
+      season: '2027/28', generatedAt: '2027-10-06T00:00:00Z',
+      release: 'https://github.com/florentfougeres/OpenFootballBase-Data/releases/tag/data-1.46.2',
+      license: 'https://creativecommons.org/licenses/by-sa/4.0/',
+      clubs: [{ name: 'FC Bayern Munich', qid: 'Q15789', names: [], stadium: 'Allianz Arena', founded: 1900, source: wiki,
+        players: [kane, { ...kane, name: 'Sven Ulreich', qid: 'Q4563', shirt: 99 }] }],
+    }
+    const fetchSnapshot = vi.fn().mockResolvedValue(Response.json(snapshot))
+    vi.stubGlobal('fetch', fetchSnapshot)
+    api.loadMatchDetails.mockResolvedValue({ ...details, start: '2027-10-07T16:30:00Z', homeTeamId: null })
+    api.loadPlayerProfile.mockRejectedValueOnce(new Error('Unavailable')).mockRejectedValueOnce(new Error('Unavailable'))
+    renderWidget()
+    await openLeague(/Bundesliga$/)
+    fireEvent.click(screen.getByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' }))
+    const panel = within(await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' }))
+
+    fireEvent.click(await panel.findByRole('button', { name: 'Bayern München' }))
+    expect(await panel.findByText('Gegründet')).toBeTruthy()
+    expect(panel.getByText('Saisonkader 2027/28')).toBeTruthy()
+    expect(panel.getByRole('link', { name: 'OpenFootballBase' }).getAttribute('href')).toBe(snapshot.release)
+    const starters = within(panel.getByRole('table', { name: 'Startelf' }))
+    fireEvent.click(starters.getByRole('button', { name: 'Harry Kane' }))
+    expect(await panel.findByText('188 cm')).toBeTruthy()
+    expect(within(panel.getByRole('table', { name: 'Vereinsstationen' })).getByText('Tottenham Hotspur')).toBeTruthy()
+    expect(panel.getByRole('link', { name: 'Season page' }).getAttribute('href')).toBe(wiki.url)
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zu Bayern München' }))
+
+    fireEvent.click(within(panel.getByRole('table', { name: 'Ersatzbank' })).getByRole('button', { name: 'Sven Ulreich' }))
+    expect(await panel.findByText('Erneut versuchen')).toBeTruthy()
+    expect(panel.getByText('Rückennummer').nextElementSibling?.textContent).toBe('26')
+    expect(panel.queryByRole('table', { name: 'Vereinsstationen' })).toBeNull()
+    expect(fetchSnapshot).toHaveBeenCalledTimes(1)
+    expect(String(fetchSnapshot.mock.calls[0][0])).toContain('/data/open-football-base/v1/ger.1-2027.json')
   })
 
   const profile: SportsPlayerProfile = {

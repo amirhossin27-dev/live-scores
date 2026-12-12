@@ -837,7 +837,7 @@ interface PlayerProfileProps {
   locale: string
   onBack: () => void
   backLabel?: string
-  fallback?: ReactNode
+  renderFallback?: (error: ReactNode) => ReactNode
   /** A club name of the profile opens the team page. */
   onOpenTeam?: (id: string) => void
 }
@@ -848,7 +848,7 @@ function ProfilePortrait({ id, name }: { id: string; name: string }) {
 }
 
 /** The profile of a player or a coach, shown in the panel instead of the match or the team until "back". */
-export function PlayerProfile({ id, name, language, locale, onBack, backLabel, fallback, onOpenTeam }: PlayerProfileProps) {
+export function PlayerProfile({ id, name, language, locale, onBack, backLabel, renderFallback, onOpenTeam }: PlayerProfileProps) {
   const t = copy[language === 'de' ? 'de' : 'en']
   const navigation = useDetailNavigation()
   const openTeam = navigation ? (teamId: string) => {
@@ -866,9 +866,10 @@ export function PlayerProfile({ id, name, language, locale, onBack, backLabel, f
 
   let body: ReactNode
   if (!profile) {
+    const error = <div className="md-empty" aria-live="polite"><span>{t.down}</span> <button type="button" className="sp-text-button" onClick={retry}>{t.retry}</button></div>
     body = loading
       ? <p className="md-empty" aria-live="polite">{t.loading}</p>
-      : <>{fallback}<div className="md-empty" aria-live="polite"><span>{t.down}</span> <button type="button" className="sp-text-button" onClick={retry}>{t.retry}</button></div></>
+      : renderFallback ? renderFallback(error) : error
   } else {
     const current = profile.coachCareer?.find((stint) => stint.active)
     body = (

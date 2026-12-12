@@ -346,10 +346,11 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
   const away = details?.away ?? match.away
   const homeName = home ? teamName(home.name, language) : ''
   const awayName = away ? teamName(away.name, language) : ''
+  const profileMatch = { competition, start: details?.start ?? match.start }
   const openPlayer = (player: SportsPlayer) => {
     const lineup = details?.lineups.find(({ starters, bench, coachId }) => starters.includes(player) || bench.includes(player) || (player.profileId && player.profileId === coachId))
-    const club = lineup?.side === 'home' ? homeName : lineup?.side === 'away' ? awayName : ''
-    navigation.push({ backLabel: t.backToMatch, content: <MatchPlayerProfile player={player} club={club} language={language} locale={locale} backLabel={t.backToMatch} /> })
+    const club = lineup?.side === 'home' ? home : lineup?.side === 'away' ? away : null
+    navigation.push({ backLabel: t.backToMatch, content: <MatchPlayerProfile player={player} club={club?.name ?? ''} match={profileMatch} language={language} locale={locale} backLabel={t.backToMatch} /> })
   }
   const lines = details ? statLines(details, football, language, locale) : []
   // Football opens on the timeline; the other sports only have statistics. After them the table (football: and the top scorers) and the tree, once loaded.
@@ -409,7 +410,7 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
     return football && details && team
       ? <button type="button" className="md-side md-team-link" title={t.openTeam(name)} onClick={() => navigation.push({
         backLabel: t.backToMatch,
-        content: <MatchTeamProfile team={team} profileId={id} competition={competitionLabel} lineup={lineup} language={language} locale={locale} backLabel={t.backToMatch} />,
+        content: <MatchTeamProfile team={team} profileId={id} competition={competitionLabel} lineup={lineup} match={profileMatch} language={language} locale={locale} backLabel={t.backToMatch} />,
       })}>{content}</button>
       : <span className="md-side" title={name}>{content}</span>
   }
