@@ -201,35 +201,78 @@ button.tp-team-link:hover strong,
   color: #dc2626;
 }
 
-/* Titles: competition with the count, the seasons as chips */
-.tp-titles {
+/* Club totals and expandable honours */
+.tp-summary {
   display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tp-titles li {
-  display: grid;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 14px 0;
+  margin: 0 0 12px;
   background: var(--surface);
+  border-radius: 12px;
+  text-align: center;
 }
 
-.tp-title-head {
+.tp-summary > div {
   display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-start;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 3px;
+  padding-inline: 3px;
 }
 
-.tp-title-head strong {
+.tp-summary > div + div { border-left: 1px solid var(--border); }
+.tp-summary dt, .tp-note, .tp-amount time, .tp-titles small {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.tp-summary dd {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 21px;
+  letter-spacing: -.04em;
+  font-weight: 730;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-summary .is-total { color: var(--accent); }
+.tp-note { margin: 0 0 10px; }
+.tp-titles, .tp-transfers { margin: 0; padding: 0; list-style: none; }
+.tp-titles li + li, .tp-transfers li + li { border-top: 1px solid var(--border); }
+
+.tp-titles summary {
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr) auto 12px;
+  align-items: center;
+  gap: 11px;
+  padding-block: 9px;
+  min-height: 62px;
   color: var(--text-strong);
   font-size: 14px;
+  list-style: none;
+  cursor: pointer;
 }
+
+.tp-titles summary::-webkit-details-marker { display: none; }
+.tp-titles summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid var(--text-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.tp-titles [open] summary::after { transform: translateY(2px) rotate(225deg); }
+.tp-titles summary:hover { color: var(--accent); }
+.tp-titles summary strong { overflow-wrap: anywhere; }
+.tp-titles summary b { font-size: 16px; }
+.tp-titles small { display: block; margin-top: 3px; }
+.tp-trophy { width: 35px; height: 38px; filter: drop-shadow(0 2px 1px #17263818); }
+.tp-title-detail { padding: 0 0 14px 46px; }
+.tp-titles .tp-season { padding: 5px 8px; color: var(--accent); font-size: 12px; font-weight: 640; }
 
 .tp-count {
   flex: none;
@@ -458,61 +501,124 @@ button.tp-team-link:hover strong,
   flex: none;
 }
 
-/* Transfers of a team: player, position and the other club (with crest, opens its page), fee */
-.tp-transfers {
+/* Transfers of a team */
+.tp-market {
+  container-type: inline-size;
+  --arrival: #067453;
+  --departure: #b1442e;
+}
+
+:root[data-theme=dark] .tp-market { --arrival: #6fe1b4; --departure: #ffac94; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .tp-market { --arrival: #6fe1b4; --departure: #ffac94; }
+}
+
+.tp-market .tp-season-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  color: var(--text-strong);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.tp-season-picker select {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--accent);
+  background: var(--surface);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tp-market dd { font-size: clamp(13px, 4.5cqi, 18px); overflow-wrap: anywhere; }
+.tp-market .is-positive { color: var(--arrival); }
+.tp-market .is-negative { color: var(--departure); }
+
+.tp-directions {
   display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  margin-bottom: 5px;
+  background: var(--surface);
+  padding: 3px;
+  border-radius: 12px;
+}
+
+.tp-directions button {
+  min-height: 44px;
+  background: transparent;
+  border: none;
+  border-radius: 9px;
+  padding: 2px;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: clamp(11px, 3.5cqi, 13px);
+  font-weight: 630;
+  cursor: pointer;
+}
+.tp-directions button:disabled { opacity: .65; cursor: default; }
+.tp-directions button[aria-pressed=true] {
+  background: var(--panel);
+  color: var(--accent);
+  box-shadow: 0 2px 5px #0e23441a;
 }
 
 .tp-transfers li {
   display: grid;
-  grid-template-columns: 84px minmax(0, 1fr) auto;
+  grid-template-columns: 29px minmax(0, 1fr) fit-content(36%);
   align-items: center;
-  gap: 8px;
-  padding: 8px 2px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  gap: 9px;
+  min-height: 64px;
+  padding: 9px 0;
   font-size: 13px;
 }
 
-.tp-move {
+.tp-arrow {
   display: grid;
-  gap: 3px;
-  min-width: 0;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  font-size: 17px;
+  font-weight: 700;
+  border-radius: 50%;
+  color: var(--accent);
+  background: color-mix(in srgb, currentColor 12%, var(--panel));
 }
-
-.tp-move > strong {
+.tp-arrow.is-in { color: var(--arrival); }
+.tp-arrow.is-out { color: var(--departure); }
+.tp-amount { display: grid; gap: 3px; text-align: right; min-width: 0; }
+.tp-amount time { font-size: 11px; }
+.tp-amount .pp-fee { white-space: normal; overflow-wrap: anywhere; }
+.tp-move { display: grid; min-width: 0; gap: 4px; }
+.tp-move > strong, .tp-move .tp-player-link {
   color: var(--text-strong);
-  font-weight: 600;
+  font-weight: 680;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-
 .tp-move small {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 4px 6px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
+.tp-position { font-weight: 650; }
+.tp-move-club { gap: 4px; color: var(--text-muted); }
+.tp-move-club .tp-crest { width: 18px; height: 18px; }
+.tp-move-club strong { white-space: normal; overflow-wrap: anywhere; }
 
-.tp-position {
-  font-weight: 700;
-}
-
-.tp-move-club {
-  gap: 4px;
-  color: var(--text-muted);
-  font-size: 11px;
-}
-
-.tp-move-club strong {
-  color: var(--text-strong);
-}
-
-.tp-move-club .tp-crest {
-  width: 16px;
-  height: 16px;
+@container (max-width: 320px) {
+  .tp-transfers li { gap: 6px; grid-template-columns: 24px minmax(0, 1fr) fit-content(36%); }
+  .tp-arrow { width: 24px; height: 24px; }
+  .tp-amount .pp-fee, .tp-move small { font-size: 11px; }
+  .tp-market dt { font-size: 11px; }
 }
 
 @media (max-width: 480px) {
@@ -539,14 +645,5 @@ button.tp-team-link:hover strong,
   .tp-squad thead th:nth-child(4),
   .tp-squad tbody td:nth-child(4) {
     display: none;
-  }
-
-  .tp-transfers li {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 4px 10px;
-  }
-
-  .tp-transfers .pp-date {
-    grid-column: 1 / -1;
   }
 }

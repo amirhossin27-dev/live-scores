@@ -2,6 +2,8 @@ import { DetailBack, DetailBoundary, useDetailNavigation, useDetailTitle } from 
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import './sportsTeam.css'
+import { TrophyIcon } from './TrophyIcon'
+import { titleTotals, transferSeason, transferSummary } from './sportsTeamSummary'
 import type { Language } from '../../types/platform'
 import { CountryFlag } from './CountryFlag'
 import { PlayerProfile } from './PlayerProfile'
@@ -53,10 +55,17 @@ const copy = {
     newsDown: 'Die Nachrichten sind gerade nicht erreichbar.',
     arrivals: 'Zugänge',
     departures: 'Abgänge',
-    extensions: 'Vertragsverlängerungen',
+    domestic: 'National',
+    international: 'International',
+    latest: (season: string) => `Zuletzt ${season}`,
+    unclassified: (count: number) => `Davon ${count} ohne Zuordnung`,
+    transferSeason: 'Saison',
+    allSeasons: 'Alle Saisons',
+    spent: 'Ausgaben',
+    income: 'Einnahmen',
+    balance: 'Saldo',
+    knownOnly: (count: number) => `Nur bekannte Ablösen · ${count === 1 ? '1 Betrag unbekannt' : count + ' Beträge unbekannt'}`,
     noTransfers: 'Keine Transfers bekannt.',
-    from: (club: string) => `von ${club}`,
-    to: (club: string) => `zu ${club}`,
     until: (date: string) => `bis ${date}`,
     free: 'ablösefrei',
     loan: 'Leihe',
@@ -64,7 +73,6 @@ const copy = {
     undisclosed: 'Ablöse unbekannt',
     extension: 'Verlängert',
     unknown: '–',
-    sum: (sum: string) => `Summe der Ablösen: ${sum}`,
     groups: { coach: 'Trainer', keepers: 'Torhüter', defenders: 'Abwehr', midfielders: 'Mittelfeld', attackers: 'Angriff' },
     number: 'Nr.',
     player: 'Spieler',
@@ -119,10 +127,17 @@ const copy = {
     newsDown: 'The news are not reachable right now.',
     arrivals: 'Arrivals',
     departures: 'Departures',
-    extensions: 'Contract extensions',
+    domestic: 'Domestic',
+    international: 'International',
+    latest: (season: string) => `Last won ${season}`,
+    unclassified: (count: number) => `${count} unclassified`,
+    transferSeason: 'Season',
+    allSeasons: 'All seasons',
+    spent: 'Spending',
+    income: 'Income',
+    balance: 'Balance',
+    knownOnly: (count: number) => `Known fees only · ${count} unknown ${count === 1 ? 'fee' : 'fees'}`,
     noTransfers: 'No transfers known.',
-    from: (club: string) => `from ${club}`,
-    to: (club: string) => `to ${club}`,
     until: (date: string) => `until ${date}`,
     free: 'free transfer',
     loan: 'Loan',
@@ -130,7 +145,6 @@ const copy = {
     undisclosed: 'Fee undisclosed',
     extension: 'Extended',
     unknown: '–',
-    sum: (sum: string) => `Total fees: ${sum}`,
     groups: { coach: 'Coach', keepers: 'Keepers', defenders: 'Defenders', midfielders: 'Midfielders', attackers: 'Attackers' },
     number: 'No.',
     player: 'Player',
@@ -253,24 +267,44 @@ function Matches({ team, t, language, locale, onOpenTeam }: { team: SportsTeamPr
   )
 }
 
+function Summary({ items }: { items: [string, string | number, string?][] }) {
+  return (
+    <dl className="tp-summary">
+      {items.map(([label, value, style]) => (
+        <div key={label}><dt>{label}</dt><dd className={style}>{value}</dd></div>
+      ))}
+    </dl>
+  )
+}
+
 function Titles({ team, t }: { team: SportsTeamProfile; t: Copy }) {
   const won = team.trophies.filter((trophy) => trophy.seasonsWon.length > 0)
   if (won.length === 0) return <p className="md-empty">{t.noTitles}</p>
+  const counts = titleTotals(won, team.league)
   return (
-    <ul className="tp-titles">
-      {won.map((trophy) => (
-        <li key={trophy.competition}>
-          <div className="tp-title-head">
-            <strong>{trophy.competition}</strong>
-            <span className="tp-count">{t.times(trophy.won)}</span>
-          </div>
-          <div className="tp-seasons">
-            {trophy.seasonsWon.map((season) => <span key={season} className="tp-season">{season}</span>)}
-          </div>
-          {trophy.seasonsRunnerUp.length > 0 && <small className="tp-runner-up">{t.runnerUp(trophy.runnerUp || trophy.seasonsRunnerUp.length, trophy.seasonsRunnerUp.join(', '))}</small>}
-        </li>
-      ))}
-    </ul>
+    <>
+      <Summary items={[[t.titles, counts.total, 'is-total'], [t.domestic, counts.domestic], [t.international, counts.international]]} />
+      {counts.other > 0 && <p className="tp-note">{t.unclassified(counts.other)}</p>}
+      <ul className="tp-titles">
+        {won.map((trophy, index) => (
+          <li key={trophy.competition}>
+            <details open={index === 0}>
+              <summary>
+                <TrophyIcon competition={trophy.competition} />
+                <span><strong>{trophy.competition}</strong><small>{t.latest(trophy.seasonsWon[0])}</small></span>
+                <b>{t.times(trophy.won || trophy.seasonsWon.length)}</b>
+              </summary>
+              <div className="tp-title-detail">
+                <div className="tp-seasons">
+                  {trophy.seasonsWon.map((season) => <span key={season} className="tp-season">{season}</span>)}
+                </div>
+                {trophy.seasonsRunnerUp.length > 0 && <small className="tp-runner-up">{t.runnerUp(trophy.runnerUp || trophy.seasonsRunnerUp.length, trophy.seasonsRunnerUp.join(', '))}</small>}
+              </div>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 
@@ -323,69 +357,87 @@ interface TransfersProps {
   onOpenTeam: (id: string) => void
 }
 
+const directions = ['in', 'out', 'extension'] as const
+const arrows = { in: '↙', out: '↗', extension: '↻' }
+
 function Transfers({ team, t, language, locale, onOpenPlayer, onOpenTeam }: TransfersProps) {
-  const date = new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric' })
-  const month = new Intl.DateTimeFormat(locale, { month: '2-digit', year: 'numeric' })
-  const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 2 })
+  const [selectedSeason, setSelectedSeason] = useState<string>()
+  const [selectedDirection, setSelectedDirection] = useState<SportsTeamTransfer['direction']>('in')
   if (team.transfers.length === 0) return <p className="md-empty">{t.noTransfers}</p>
-  const sections: [string, SportsTeamTransfer[]][] = [
-    [t.arrivals, team.transfers.filter((move) => move.direction === 'in')],
-    [t.departures, team.transfers.filter((move) => move.direction === 'out')],
-    [t.extensions, team.transfers.filter((move) => move.direction === 'extension')],
-  ]
+
+  const seasonOf = (move: SportsTeamTransfer) => transferSeason(move.date, team.season)
+  const seasons = [...new Set(team.transfers.map(seasonOf))].sort().reverse()
+  const season = selectedSeason && (selectedSeason === 'all' || seasons.includes(selectedSeason)) ? selectedSeason : seasons[0]
+  const moves = season === 'all' ? team.transfers : team.transfers.filter(move => seasonOf(move) === season)
+  const { groups, spent, income, balance, unknown } = transferSummary(moves)
+  const active = groups[selectedDirection].length ? selectedDirection : directions.find(key => groups[key].length) ?? 'in'
+  const labels = { in: t.arrivals, out: t.departures, extension: t.extension }
+  const date = new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' })
+  const month = new Intl.DateTimeFormat(locale, { month: '2-digit', year: 'numeric', timeZone: 'UTC' })
+  const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 2 })
+
   return (
-    <>
-      {sections.filter(([, moves]) => moves.length > 0).map(([title, moves]) => {
-        const sum = moves.reduce((total, move) => total + (move.feeKind === 'fee' || move.feeKind === 'loan' ? move.fee ?? 0 : 0), 0)
-        return (
-          <section key={title} className="tp-section">
-            <h4>{title} <span className="sp-count">{moves.length}</span></h4>
-            <ol className="tp-transfers">
-              {moves.map((move) => {
-                // the other club of the move: where an arrival came from, where a departure went
-                const other = move.direction === 'in'
-                  ? { name: move.from, id: move.fromId, logo: move.fromLogo, word: t.fromWord }
-                  : move.direction === 'out' ? { name: move.to, id: move.toId, logo: move.toLogo, word: t.toWord } : null
-                const otherName = other?.name ? teamName(other.name, language) : null
-                return (
-                  <li key={`${move.date}-${move.player}-${move.direction}`}>
-                    <span className="pp-date">{date.format(new Date(move.date))}</span>
-                    <span className="tp-move">
-                      {move.playerId
-                        ? <button type="button" className="tp-player-link" onClick={() => onOpenPlayer(move.playerId!, move.player)}>{move.player}</button>
-                        : <strong>{move.player}</strong>}
-                      <small>
-                        {move.position?.text && <span className="tp-position">{move.position.text}</span>}
-                        {other && otherName && (other.id ? (
-                          <button type="button" className="tp-team-link tp-move-club" title={t.openTeam(otherName)} onClick={() => onOpenTeam(other.id!)}>
-                            <span>{other.word}</span>
-                            {other.logo && <Crest side={{ logo: other.logo }} />}
-                            <strong>{otherName}</strong>
-                          </button>
-                        ) : (
-                          <span className="tp-team-link tp-move-club">
-                            <span>{other.word}</span>
-                            {other.logo && <Crest side={{ logo: other.logo }} />}
-                            <strong>{otherName}</strong>
-                          </span>
-                        ))}
-                        {move.until && <span>{t.until(month.format(new Date(move.until)))}</span>}
-                      </small>
-                    </span>
-                    <span className={`pp-fee is-${move.feeKind}`}>{feeText(move, t, money)}</span>
-                  </li>
-                )
-              })}
-            </ol>
-            {sum > 0 && <p className="pp-sum">{t.sum(money.format(sum))}</p>}
-          </section>
-        )
-      })}
-    </>
+    <div className="tp-market">
+      <label className="tp-season-picker">
+        {t.transferSeason}
+        <select value={season} onChange={(event) => setSelectedSeason(event.target.value)}>
+          {seasons.map(key => <option key={key} value={key}>{key}</option>)}
+          <option value="all">{t.allSeasons}</option>
+        </select>
+      </label>
+      <Summary items={[
+        [t.spent, money.format(spent)],
+        [t.income, money.format(income)],
+        [t.balance, (balance > 0 ? '+' : '') + money.format(balance), balance > 0 ? 'is-positive' : balance < 0 ? 'is-negative' : ''],
+      ]} />
+      {unknown > 0 && <p className="tp-note">{t.knownOnly(unknown)}</p>}
+      <div className="tp-directions" role="group" aria-label={t.transfers}>
+        {directions.map(key => (
+          <button key={key} type="button" aria-pressed={key === active} disabled={!groups[key].length} onClick={() => setSelectedDirection(key)}>
+            {labels[key]} {groups[key].length}
+          </button>
+        ))}
+      </div>
+      <ol className="tp-transfers" aria-label={labels[active]}>
+        {groups[active].map((move) => {
+          const other = move.direction === 'in'
+            ? { name: move.from, id: move.fromId, logo: move.fromLogo, word: t.fromWord }
+            : move.direction === 'out' ? { name: move.to, id: move.toId, logo: move.toLogo, word: t.toWord } : null
+          const otherName = other?.name ? teamName(other.name, language) : null
+          const club = other && otherName && (
+            <>
+              <span>{other.word}</span>
+              {other.logo && <Crest side={{ logo: other.logo }} />}
+              <strong>{otherName}</strong>
+            </>
+          )
+          return (
+            <li key={`${move.date}-${move.playerId ?? move.player}-${move.direction}`}>
+              <span className={`tp-arrow is-${move.direction}`} aria-hidden="true">{arrows[move.direction]}</span>
+              <span className="tp-move">
+                {move.playerId
+                  ? <button type="button" className="tp-player-link" onClick={() => onOpenPlayer(move.playerId!, move.player)}>{move.player}</button>
+                  : <strong>{move.player}</strong>}
+                <small>
+                  {move.position?.text && <span className="tp-position">{move.position.text}</span>}
+                  {otherName && (other?.id ? (
+                    <button type="button" className="tp-team-link tp-move-club" title={t.openTeam(otherName)} onClick={() => onOpenTeam(other.id!)}>{club}</button>
+                  ) : <span className="tp-team-link tp-move-club">{club}</span>)}
+                  {move.until && <span>{t.until(month.format(new Date(move.until)))}</span>}
+                </small>
+              </span>
+              <span className="tp-amount">
+                <span className={`pp-fee is-${move.feeKind}`}>{feeText(move, t, money)}</span>
+                <time dateTime={move.date}>{date.format(new Date(move.date))}</time>
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
   )
 }
 
-/** The squad as one table, the groups (coach, keepers, ...) as its sections: every column stays in line from top to bottom. */
 function Squad({ team, t, language, locale, onOpenPlayer }: { team: SportsTeamProfile; t: Copy; language: Language; locale: string; onOpenPlayer: (id: string, name: string) => void }) {
   const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 })
   if (team.squad.length === 0) return <p className="md-empty">{t.noSquad}</p>
