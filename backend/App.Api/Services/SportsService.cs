@@ -173,6 +173,21 @@ public sealed partial class SportsService(HttpClient http, IMemoryCache cache, F
             try
             {
                 var facts = await fotMob.GetMatchFactsAsync(details.Start, details.Home.Name, details.Away.Name, details.Status == "live", cancellationToken);
+                if (facts is null && FotMobLeagues.ContainsKey(competition))
+                {
+                    // The daily feed can be unavailable even when the league schedule and match page are intact.
+                    var league = await GetCompetitionLeagueAsync(competition, cancellationToken, null);
+                    if (league?.Fixtures is { Count: > 0 } fixtures)
+                    {
+                        var candidates = fixtures.Select(f => new FotMobService.ListedMatch(f.Id, f.Start, [f.Home.Name], [f.Away.Name])).ToArray();
+                        var matchId = FotMobService.FindMatch(candidates, details.Start, details.Home.Name, details.Away.Name);
+                        if (fixtures.FirstOrDefault(f => f.Id == matchId) is { } fixture)
+                        {
+                            details = details with { HomeTeamId = fixture.Home.Id, AwayTeamId = fixture.Away.Id };
+                            facts = await fotMob.GetMatchFactsAsync(fixture.Id, details.Status == "live", cancellationToken);
+                        }
+                    }
+                }
                 if (facts is not null)
                 {
                     // FotMob writes the stadium and the city in the local language and knows the referee's nationality
@@ -184,8 +199,8 @@ public sealed partial class SportsService(HttpClient http, IMemoryCache cache, F
                         Venue = facts.Stadium ?? details.Venue,
                         City = facts.Stadium is not null ? facts.City : details.City,
                         VenueCountry = facts.StadiumCountry,
-                        HomeTeamId = facts.HomeTeamId,
-                        AwayTeamId = facts.AwayTeamId,
+                        HomeTeamId = facts.HomeTeamId ?? details.HomeTeamId,
+                        AwayTeamId = facts.AwayTeamId ?? details.AwayTeamId,
                     };
                 }
             }

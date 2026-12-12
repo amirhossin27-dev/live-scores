@@ -20,9 +20,14 @@ public sealed partial class FotMobService
         {
             try
             {
-                using var response = await http.GetAsync($"{Api}/leagues?id={leagueId}" + (season is null ? "" : $"&season={Uri.EscapeDataString(SportsSeasons.Normalize(season)!)}"), cancellationToken);
-                response.EnsureSuccessStatusCode();
-                var league = ParseLeague(await response.Content.ReadAsStringAsync(cancellationToken));
+                var url = $"{Api}/leagues?id={leagueId}" + (season is null ? "" : $"&season={Uri.EscapeDataString(SportsSeasons.Normalize(season)!)}");
+                var json = await FetchJsonAsync(url, cancellationToken, season is null ? ("leagues", leagueId.ToString(CultureInfo.InvariantCulture)) : null);
+                if (json is null)
+                {
+                    entry.AbsoluteExpirationRelativeToNow = FailureCache;
+                    return null;
+                }
+                var league = ParseLeague(json);
                 entry.AbsoluteExpirationRelativeToNow = LeagueCache;
                 return league;
             }

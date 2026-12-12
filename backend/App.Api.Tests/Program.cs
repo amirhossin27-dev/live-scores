@@ -351,6 +351,92 @@ await Run("identical qualification rules across possible phases tolerate live sn
     ]);
     Equal("fotmob:q1of8finals", result!.Table!.Groups[0].Rows[0].ZoneKey);
 });
+static string Page(string pageProps) =>
+    "<html><script type=\"application/json\" id=\"__NEXT_DATA__\">{\"props\":{\"pageProps\":" + pageProps + "}}</script></html>";
+
+await Run("unavailable feeds still link a match to both clubs, their players and full profiles", async () =>
+{
+    using var cache = new MemoryCache(new MemoryCacheOptions());
+    var playerRequests = 0;
+    using var http = new HttpClient(new FixtureHandler(uri =>
+    {
+        if (uri.AbsolutePath.EndsWith("/summary")) return summary;
+        if (uri.AbsolutePath.StartsWith("/api/data/")) return null;
+        if (uri.AbsolutePath == "/players/123") playerRequests++;
+        return uri.AbsolutePath switch
+        {
+            "/leagues/54" => Page("""
+                {"details":{"id":54},"fixtures":{"allMatches":[
+                    {"id":"101","status":{"utcTime":"2026-12-06T14:30Z"},"home":{"name":"Schalke","id":11},"away":{"name":"Dortmund","id":22}}]}}
+                """),
+            "/match/101" => Page("""
+                {"general":{"matchId":101},"content":{"lineup":{
+                    "homeTeam":{"starters":[{"id":123,"name":"Keeper","shirtNumber":1,"verticalLayout":{"x":0.5,"y":0.1}}]},
+                    "awayTeam":{"starters":[{"id":456,"name":"Striker","verticalLayout":{"x":0.5,"y":0.9}}]}}}}
+                """),
+            "/teams/11" => Page("""
+                {"fallback":{"team-11":{"details":{"id":11,"name":"Schalke"},
+                    "squad":{"squad":[{"title":"keepers","members":[{"name":"Keeper","id":123}]}]},
+                    "history":{"trophyList":[{"name":"Cup","seasonsWon":"2024"}]},
+                    "transfers":{"data":{
+                        "Players in":[{"name":"Keeper","playerId":123,"transferDate":"2026-09-01","toClubId":11,"fee":{"value":9000}}],
+                        "Players out":[{"name":"Forward","transferDate":"2026-08-01","fromClubId":11}],
+                        "Contract extension":[{"name":"Captain","transferDate":"2026-07-01","contractExtension":true}]}}}}}
+                """),
+            "/players/123" => Page("""
+                {"data":{"id":123,"name":"Keeper","primaryTeam":{"teamName":"Schalke"},
+                    "playerInformation":[{"translationKey":"transfer_value","value":{"numberValue":40000}}],
+                    "statSeasons":[{"seasonName":"2026/2027","tournaments":[{"name":"Cup","tournamentId":209,"entryId":"0-1"}]}],
+                    "careerHistory":{"careerItems":{"senior":{"seasonEntries":[{"team":"Schalke","seasonName":"2026/2027",
+                        "tournamentStats":[{"leagueId":209,"appearances":"4","goals":"0","assists":"1","cleanSheets":"2"},
+                                           {"leagueId":54,"appearances":"8","goals":"1"}]}]}}},
+                    "recentMatches":[{"id":101,"matchDate":{"utcTime":"2026-12-06T14:30Z"},"leagueId":54},
+                                     {"id":99,"matchDate":{"utcTime":"2026-04-04T14:30Z"},"leagueId":54}]}}
+                """),
+            _ => throw new Exception($"Unexpected request {uri}"),
+        };
+    }, HttpStatusCode.Unauthorized));
+    var source = new FotMobService(http, cache);
+    var match = await new SportsService(http, cache, source).GetMatchAsync("soccer/ger.1", "42", default);
+    Equal("11", match!.HomeTeamId);
+    Equal("22", match.AwayTeamId);
+    Equal(2, match.Lineups.Count);
+    Equal("123", match.Lineups[0].Starters.Single().ProfileId);
+    Equal("456", match.Lineups[1].Starters.Single().ProfileId);
+    var club = await source.GetTeamAsync(match.HomeTeamId!, default);
+    Equal("Cup", club!.Trophies.Single().Competition);
+    Equal("in,out,extension", string.Join(',', club.Transfers.Select(item => item.Direction)));
+    Equal(9000L, club.Transfers[0].Fee);
+    var id = club.Squad.Single().Members.Single().Id;
+    var player = await source.GetPlayerAsync(id, CancellationToken.None);
+    Equal(40000L, player!.MarketValue);
+    Equal("Schalke", player.Team);
+    var stats = (await source.GetPlayerSeasonAsync(id, "0-1", default))!.ToDictionary(stat => stat.Key, stat => stat.Value);
+    Equal("4", stats["matches_uppercase"]);
+    Equal("0", stats["goals"]);
+    Equal("2", stats["clean_sheets"]);
+    Equal(false, stats.ContainsKey("red_cards"));
+    Equal("101", (await source.GetPlayerMatchesAsync(id, "2026/27", default))!.Single().Id);
+    Equal(null, await source.GetPlayerMatchesAsync(id, "2025/26", default));
+    Equal(1, playerRequests);
+});
+await Run("wrong ids and missing or malformed public page records never supply another profile", async () =>
+{
+    using var cache = new MemoryCache(new MemoryCacheOptions());
+    using var http = new HttpClient(new FixtureHandler(uri => uri.AbsolutePath switch
+    {
+        "/players/123" => Page("""{"data":{"id":999,"name":"Other"}}"""),
+        "/teams/11" => Page("""{"fallback":{"team-11":{"details":{"id":22,"name":"Other"}}}}"""),
+        "/players/456" => Page("broken"),
+        "/teams/22" => "<html>Unavailable</html>",
+        _ => null,
+    }));
+    var source = new FotMobService(http, cache);
+    Equal(null, await source.GetPlayerAsync("123", CancellationToken.None));
+    Equal(null, await source.GetTeamAsync("11", default));
+    Equal(null, await source.GetPlayerAsync("456", CancellationToken.None));
+    Equal(null, await source.GetTeamAsync("22", default));
+});
 await PlayoffTests.Run(Run);
 Environment.ExitCode = failed > 0 ? 1 : 0;
 
@@ -383,6 +469,7 @@ static async Task<SportsStandings?> Standings(bool espnFails = false, bool other
     {
         if (uri.Host == "www.fotmob.com")
         {
+            if (uri.AbsolutePath == $"/leagues/{failedLeague}") return null;
             var id = int.Parse(uri.Query.Split("id=")[1].Split('&')[0]);
             if (id == failedLeague) return null;
             var league = id - 9806;

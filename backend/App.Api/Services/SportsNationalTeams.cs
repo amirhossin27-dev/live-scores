@@ -42,7 +42,7 @@ public sealed partial class FotMobService
                 // Two exact senior-looking matches are ambiguous. Never select the first merely because it ranks higher.
                 if (candidates.Length != 1) return new SportsNationalTeamResolution(null);
                 var candidate = candidates[0];
-                var json = await GetCachedAsync($"fotmob:team:{candidate.Id}", $"{Api}/teams?id={candidate.Id}&ccode3=DEU", TeamCache, cancellationToken);
+                var json = await TeamJsonAsync(candidate.Id, cancellationToken);
                 if (json is null)
                 {
                     entry.AbsoluteExpirationRelativeToNow = FailureCache;

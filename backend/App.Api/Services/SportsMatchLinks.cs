@@ -21,7 +21,7 @@ public sealed partial class FotMobService
     /// <summary>The league, the kick-off and the teams of a FotMob match (the same cached page the line-ups come from).</summary>
     public async Task<FotMobMatchSummary?> GetMatchSummaryAsync(string id, CancellationToken cancellationToken)
     {
-        var json = await GetCachedAsync($"fotmob:match:{id}", $"{Api}/matchDetails?matchId={id}", MatchCache, cancellationToken);
+        var json = await MatchJsonAsync(id, false, cancellationToken);
         return json is null ? null : ParseMatchSummary(json);
     }
 
@@ -41,15 +41,14 @@ public sealed partial class FotMobService
     public async Task<IReadOnlyList<SportsSeasonStat>?> GetPlayerSeasonAsync(string id, string entry, CancellationToken cancellationToken)
     {
         var json = await GetCachedAsync($"fotmob:player-season:{id}:{entry}", $"{Api}/playerStats?playerId={id}&seasonId={entry}", PlayerCache, cancellationToken);
-        if (json is null) return null;
-        var stats = ParsePlayerSeason(json).ToList();
+        var stats = json is null ? [] : ParsePlayerSeason(json).ToList();
         if (new[] { "goals", "assists", "red_cards" }.All(key => stats.Any(stat => stat.Key == key))) return stats;
-        var profileJson = await GetCachedAsync($"fotmob:player:{id}", $"{Api}/playerData?id={id}", PlayerCache, cancellationToken);
-        if (profileJson is null) return stats;
+        var profileJson = await PlayerJsonAsync(id, cancellationToken);
+        if (profileJson is null) return json is null ? null : stats;
         using var profileDocument = JsonDocument.Parse(profileJson);
         var (season, league) = PlayerSeasonSelection(profileDocument.RootElement, entry);
-        CompletePlayerSeasonCounts(stats, profileDocument.RootElement, season, league);
-        return stats;
+        CompletePlayerSeasonCounts(stats, profileDocument.RootElement, season, league, includeDetails: json is null);
+        return json is null && stats.Count == 0 ? null : stats;
     }
 
     public static IReadOnlyList<SportsSeasonStat> ParsePlayerSeason(string json)

@@ -157,7 +157,7 @@ public sealed partial class FotMobService
         return await cache.GetOrCreateAsync<IReadOnlyList<SportsPlayerMatch>?>($"fotmob:player-matches:{id}:{season}", async entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = from <= DateTimeOffset.UtcNow && DateTimeOffset.UtcNow < until ? MatchCache : PlayerCache;
-            var profileJson = await GetCachedAsync($"fotmob:player:{id}", $"{Api}/playerData?id={id}", PlayerCache, cancellationToken);
+            var profileJson = await PlayerJsonAsync(id, cancellationToken);
             if (profileJson is null)
             {
                 entry.AbsoluteExpirationRelativeToNow = FailureCache;
@@ -175,19 +175,15 @@ public sealed partial class FotMobService
                 var publicUrl = $"https://pub.fotmob.com/prod/db/api/player/{id}/matches?before={before}";
                 var json = await GetCachedAsync($"fotmob:player-matches-page:{id}:{before}",
                     $"{Api}/playerMatches?url={Uri.EscapeDataString(publicUrl)}", entry.AbsoluteExpirationRelativeToNow!.Value, cancellationToken);
-                if (json is null)
-                {
-                    entry.AbsoluteExpirationRelativeToNow = FailureCache;
-                    return null;
-                }
-                using var document = JsonDocument.Parse(json);
-                var root = document.RootElement;
-                if (!TryChild(root, "matches", out var records) || records.ValueKind != JsonValueKind.Array)
-                {
-                    entry.AbsoluteExpirationRelativeToNow = FailureCache;
-                    return null;
-                }
-                var parsed = RecentMatches(root, "matches", int.MaxValue);
+                // The profile also publishes a longer list than the ten displayed previews.
+                // Only use it when the records cover the start of the entire requested window.
+                if (json is null && page > 0) break;
+                using var document = json is null ? null : JsonDocument.Parse(json);
+                var root = document?.RootElement ?? profileDocument.RootElement;
+                var property = json is null ? "recentMatches" : "matches";
+                if (!TryChild(root, property, out var records) || records.ValueKind != JsonValueKind.Array) break;
+                var parsed = RecentMatches(root, property, int.MaxValue);
+                if (json is null && (parsed.Count != records.GetArrayLength() || !parsed.Any(match => match.Date < sourceFrom))) break;
                 var leagueIds = records.EnumerateArray().Where(record => Text(record, "id") is not null)
                     .GroupBy(record => Text(record, "id")!).ToDictionary(group => group.Key, group => Text(group.First(), "leagueId"));
                 foreach (var match in parsed)
@@ -198,7 +194,7 @@ public sealed partial class FotMobService
                         : (leagueId is null || !knownLeagues.Contains(leagueId)) && match.Date >= from && match.Date < until;
                     if (belongs) matches.TryAdd(match.Id, match);
                 }
-                if (records.GetArrayLength() == 0 || parsed.Count > 0 && parsed.Min(match => match.Date) < sourceFrom || string.IsNullOrWhiteSpace(Text(root, "previous")))
+                if (json is null || records.GetArrayLength() == 0 || parsed.Count > 0 && parsed.Min(match => match.Date) < sourceFrom || string.IsNullOrWhiteSpace(Text(root, "previous")))
                     return matches.Values.OrderByDescending(match => match.Date).ToArray();
                 // Only extract the numeric cursor. Never request an arbitrary URL supplied in upstream JSON.
                 if (!TryPreviousMatchesCursor(Text(root, "previous"), id, before, out var previous)) break;

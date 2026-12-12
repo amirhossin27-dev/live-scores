@@ -46,13 +46,17 @@ public sealed partial class FotMobService
     /// Fill headline counts from the same season and competition only. Goalkeepers' goals/assists are published in career
     /// tournament rows rather than their stat cards. Unknown counts remain unknown; explicit zero is a real value.
     /// </summary>
-    private static void CompletePlayerSeasonCounts(List<SportsSeasonStat> stats, JsonElement profile, string? season, string? league)
+    private static void CompletePlayerSeasonCounts(List<SportsSeasonStat> stats, JsonElement profile, string? season, string? league, bool includeDetails = false)
     {
         var normalized = NormalizePlayerSeason(season);
-        if (normalized is null || league is null) return;
+        if (normalized is null || league is null || !TryPlayerSeasonDates(normalized, out _, out _)) return;
         if (TryChild(profile, "mainLeague", out var main) && Text(main, "leagueId") == league
             && NormalizePlayerSeason(Text(main, "season")) == normalized && TryChild(main, "stats", out var mainStats))
-            AddMissingSeasonCounts(stats, mainStats, "value");
+        {
+            if (includeDetails && mainStats.ValueKind == JsonValueKind.Array)
+                stats.AddRange(mainStats.EnumerateArray().Select(item => ReadSeasonStat(item, "value")).OfType<SportsSeasonStat>());
+            else AddMissingSeasonCounts(stats, mainStats, "value");
+        }
 
         if (!TryChild(profile, "careerHistory", out var history) || !TryChild(history, "careerItems", out var items)) return;
         var tournaments = new List<JsonElement>();
@@ -72,11 +76,23 @@ public sealed partial class FotMobService
             }
         }
         if (tournaments.Count == 0) return;
-        foreach (var (key, title) in new[] { ("goals", "Goals"), ("assists", "Assists") })
+        AddTotal("goals", "goals", "Goals");
+        AddTotal("assists", "assists", "Assists");
+        if (includeDetails)
         {
-            if (stats.Any(stat => stat.Key == key)) continue;
-            var values = tournaments.Select(tournament => WholeText(tournament, key)).ToArray();
-            if (values.Any(value => value is null or < 0)) continue;
+            AddTotal("appearances", "matches_uppercase", "Matches");
+            AddTotal("cleanSheets", "clean_sheets", "Clean sheets");
+            // A transfer can produce multiple rows. Do not average ratings across clubs.
+            if (tournaments.Count == 1 && !stats.Any(stat => stat.Key == "rating")
+                && TryChild(tournaments[0], "rating", out var rating) && Text(rating, "rating") is { } value)
+                stats.Add(new SportsSeasonStat("rating", "Rating", value));
+        }
+
+        void AddTotal(string field, string key, string title)
+        {
+            if (stats.Any(stat => stat.Key == key)) return;
+            var values = tournaments.Select(tournament => WholeText(tournament, field)).ToArray();
+            if (values.Any(value => value is null or < 0)) return;
             stats.Add(new SportsSeasonStat(key, title, values.Sum(value => (long)value!.Value).ToString(CultureInfo.InvariantCulture)));
         }
     }

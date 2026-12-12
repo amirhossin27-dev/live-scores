@@ -112,14 +112,18 @@ public sealed partial class FotMobService
     public async Task<FotMobMatchFacts?> GetMatchFactsAsync(DateTimeOffset start, string home, string away, bool live, CancellationToken cancellationToken)
     {
         var matchId = await FindMatchIdAsync(start, home, away, cancellationToken);
-        if (matchId is null) return null;
-        var json = await GetCachedAsync($"fotmob:match:{matchId}", $"{Api}/matchDetails?matchId={matchId}", live ? LiveCache : MatchCache, cancellationToken);
+        return matchId is null ? null : await GetMatchFactsAsync(matchId, live, cancellationToken);
+    }
+
+    internal async Task<FotMobMatchFacts?> GetMatchFactsAsync(string matchId, bool live, CancellationToken cancellationToken)
+    {
+        var json = await MatchJsonAsync(matchId, live, cancellationToken);
         return json is null ? null : ParseMatchFacts(json);
     }
 
     public async Task<SportsTeamProfile?> GetTeamAsync(string id, CancellationToken cancellationToken)
     {
-        var json = await GetCachedAsync($"fotmob:team:{id}", $"{Api}/teams?id={id}&ccode3=DEU", TeamCache, cancellationToken);
+        var json = await TeamJsonAsync(id, cancellationToken);
         return json is null ? null : ParseTeam(json);
     }
 
@@ -332,10 +336,17 @@ public sealed partial class FotMobService
 
     private static IReadOnlyList<SportsTeamTransfer> TeamTransfers(JsonElement root, string teamId)
     {
-        if (!TryChild(root, "transfers", out var transfers) || !TryChild(transfers, "allTransfers", out var items) || items.ValueKind != JsonValueKind.Array) return [];
+        if (!TryChild(root, "transfers", out var transfers)) return [];
+        IEnumerable<JsonElement> items;
+        if (TryChild(transfers, "allTransfers", out var all) && all.ValueKind == JsonValueKind.Array)
+            items = all.EnumerateArray();
+        else if (TryChild(transfers, "data", out var groups) && groups.ValueKind == JsonValueKind.Object)
+            items = groups.EnumerateObject().Where(group => group.Value.ValueKind == JsonValueKind.Array)
+                .SelectMany(group => group.Value.EnumerateArray());
+        else return [];
         var ownId = Text(transfers, "ourTeamId") ?? teamId;
         var list = new List<SportsTeamTransfer>();
-        foreach (var item in items.EnumerateArray())
+        foreach (var item in items)
         {
             var player = Text(item, "name");
             if (string.IsNullOrWhiteSpace(player) || LocalDate(Text(item, "transferDate")) is not { } date) continue;

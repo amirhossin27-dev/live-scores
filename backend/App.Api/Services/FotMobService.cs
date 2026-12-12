@@ -108,7 +108,7 @@ public sealed partial class FotMobService(HttpClient http, IMemoryCache cache, T
     {
         var matchId = await FindMatchIdAsync(start, home, away, cancellationToken);
         if (matchId is null) return [];
-        var json = await GetCachedAsync($"fotmob:match:{matchId}", $"{Api}/matchDetails?matchId={matchId}", live ? LiveCache : MatchCache, cancellationToken);
+        var json = await MatchJsonAsync(matchId, live, cancellationToken);
         return json is null ? [] : ParseLineups(json);
     }
 
@@ -120,7 +120,7 @@ public sealed partial class FotMobService(HttpClient http, IMemoryCache cache, T
     /// </summary>
     public async Task<SportsPlayerProfile?> GetPlayerAsync(string id, string language, CancellationToken cancellationToken)
     {
-        var json = await GetCachedAsync($"fotmob:player:{id}", $"{Api}/playerData?id={id}", PlayerCache, cancellationToken);
+        var json = await PlayerJsonAsync(id, cancellationToken);
         var profile = json is null ? null : ParsePlayer(json);
         if (profile is null || transfermarkt is null || profile.IsCoach) return profile;
         var transfers = await transfermarkt.GetTransfersAsync(profile.Name, profile.Team, profile.Age, cancellationToken);
@@ -145,28 +145,40 @@ public sealed partial class FotMobService(HttpClient http, IMemoryCache cache, T
         return null;
     }
 
-    private async Task<string?> GetCachedAsync(string key, string url, TimeSpan lifetime, CancellationToken cancellationToken) =>
+    private async Task<string?> FetchJsonAsync(string url, CancellationToken token, (string Section, string Id)? page = null)
+    {
+        try
+        {
+            string body;
+            try
+            {
+                body = await http.GetStringAsync(url, token);
+            }
+            catch (HttpRequestException exception) when (exception.StatusCode is null)
+            {
+                // Retry a dropped connection once.
+                body = await http.GetStringAsync(url, token);
+            }
+            using (JsonDocument.Parse(body)) { }
+            return body;
+        }
+        catch (Exception exception) when (page.HasValue && !token.IsCancellationRequested
+            && exception is not HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests }
+            && exception is HttpRequestException or JsonException or TaskCanceledException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Feed unavailable, reading the public {0} page: {1}", page.Value.Section, exception.GetType().Name);
+            return await ReadPageAsync(page.Value.Section, page.Value.Id, token);
+        }
+    }
+
+    private async Task<string?> GetCachedAsync(string key, string url, TimeSpan lifetime, CancellationToken cancellationToken,
+        (string Section, string Id)? page = null) =>
         await cache.GetOrCreateAsync(key, async entry =>
         {
             try
             {
-                HttpResponseMessage response;
-                try
-                {
-                    response = await http.GetAsync(url, cancellationToken);
-                }
-                catch (HttpRequestException exception) when (exception.StatusCode is null)
-                {
-                    System.Diagnostics.Trace.TraceWarning("Data source request failed: {0}", exception.GetType().Name);
-                    // FotMob now and then drops a new connection during the TLS handshake: one more try before giving up
-                    response = await http.GetAsync(url, cancellationToken);
-                }
-
-                using var answer = response;
-                answer.EnsureSuccessStatusCode();
-                var body = await answer.Content.ReadAsStringAsync(cancellationToken);
-                using (JsonDocument.Parse(body)) { }
-                entry.AbsoluteExpirationRelativeToNow = lifetime;
+                var body = await FetchJsonAsync(url, cancellationToken, page);
+                entry.AbsoluteExpirationRelativeToNow = body is null ? FailureCache : lifetime;
                 return body;
             }
             catch (Exception exception) when (exception is HttpRequestException or JsonException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
