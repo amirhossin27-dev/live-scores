@@ -8,7 +8,8 @@ import { Flag } from './Flag'
 import { MatchDetails } from './MatchDetails'
 import { localeFor } from './overviewCopy'
 import { CompetitionPanel } from './CompetitionPanel'
-import { SportsSearch } from './SportsSearch'
+import { SearchProfile, SportsSearch, type MatchResult, type SearchResult } from './SportsSearch'
+import { ScoreLayout, useWideScreen } from '../../components/ScoreLayout'
 import { SportsUtilityBar } from './SportsUtilityBar'
 import type { SportsMatch, SportsSide } from './sportsApi'
 import { competitionById, competitionCountry, competitionName, groupLabels, hasStandings, maxCompetitions, presetSelection, sportsCatalog, sportsGroups } from './sportsCatalog'
@@ -233,6 +234,7 @@ function SendOffs({ side, t }: { side: SportsSide; t: Copy }) {
 }
 
 interface MatchRowProps {
+  selected?: boolean
   match: SportsMatch
   time: Intl.DateTimeFormat
   t: Copy
@@ -245,7 +247,7 @@ interface MatchRowProps {
   context?: string
 }
 
-function MatchRow({ match, time, t, language, favorite, onToggleFavorite, onOpen, context }: MatchRowProps) {
+function MatchRow({ match, time, t, language, favorite, onToggleFavorite, onOpen, context, selected }: MatchRowProps) {
   const when = whenLabel(match, time, t)
   const status = `sp-match is-${match.status}${favorite ? ' is-favorite' : ''}`
 
@@ -272,11 +274,11 @@ function MatchRow({ match, time, t, language, favorite, onToggleFavorite, onOpen
   // The source sends 0 : 0 for a match that has not started: only running and finished matches show a score.
   const scored = (match.status === 'live' || match.status === 'finished') && (home.score !== null || away.score !== null)
   return (
-    <li className={`${status}${onOpen ? ' is-clickable' : ''}`}>
-      {onOpen && <button type="button" className="sp-open" aria-label={t.details(teamName(home.name, language), teamName(away.name, language))} onClick={onOpen} />}
+    <li className={`${status}${onOpen ? ' is-clickable' : ''}${selected ? ' is-selected' : ''}`}>
+      {onOpen && <button type="button" className="sp-open" aria-current={selected || undefined} aria-label={t.details(teamName(home.name, language), teamName(away.name, language))} onClick={onOpen} />}
       <span className="sp-when">{when}</span>
       <span className={`sp-team is-home${home.winner ? ' is-winner' : ''}`}>
-        <span className="sp-name">{teamName(home.name, language)}</span>
+        <SideName side={home} language={language} />
         <SendOffs side={home} t={t} />
         <Logo side={home} />
       </span>
@@ -285,13 +287,20 @@ function MatchRow({ match, time, t, language, favorite, onToggleFavorite, onOpen
       </span>
       <span className={`sp-team is-away${away.winner ? ' is-winner' : ''}`}>
         <Logo side={away} />
-        <span className="sp-name">{teamName(away.name, language)}</span>
+        <SideName side={away} language={language} />
         <SendOffs side={away} t={t} />
       </span>
       <Star on={favorite} name={`${teamName(home.name, language)} – ${teamName(away.name, language)}`} t={t} onToggle={onToggleFavorite} />
       {note && <small className="sp-note">{note}</small>}
     </li>
   )
+}
+
+function SideName({ side, language }: { side: SportsSide; language: Language }) {
+  const full = teamName(side.name, language)
+  const short = side.shortName && teamName(side.shortName, language)
+  if (!short || short.length >= full.length) return <span className="sp-name" title={full}>{full}</span>
+  return <span className="sp-name" title={full}><span className="sp-long">{full}</span><span className="sp-short">{short}</span></span>
 }
 
 interface OrderProps {
@@ -398,7 +407,7 @@ function SportsSettings({ language, selection, t, favorites, favoriteLeagues, on
   const lang = language === 'de' ? 'de' : 'en'
   return (
     <div className="sp-settings">
-      <div className="sp-settings-exit"><button type="button" className="sp-text-button is-primary" onClick={onClose}>{t.done}</button></div>
+      <div className="sp-settings-exit" data-title={language === 'de' ? 'Wettbewerbe' : 'Competitions'}><button type="button" className="sp-text-button is-primary" onClick={onClose}>{t.done}</button></div>
       <NotificationSettings language={language} favorites={favorites} competitions={favoriteLeagues} />
       <p className="sp-intro">{t.settingsIntro(selection.length)}</p>
       <CompetitionOrder language={language} selection={selection} t={t} onMove={onMove} />
@@ -437,6 +446,10 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   const hasUtility = appearanceControls !== undefined
+  const wide = useWideScreen()
+  const desktop = hasUtility && wide
+  const [searchProfile, setSearchProfile] = useState<SearchResult | null>(null)
+  const [dismissed, setDismissed] = useState(false)
   const [utilityHeight, setUtilityHeight] = useState(76)
   const [searchExpanded, setSearchExpanded] = useState(false)
   const searchTrigger = useRef<HTMLButtonElement>(null)
@@ -447,7 +460,7 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
   const previousScroll = useRef({ page: 0, list: 0 })
   useLayoutEffect(() => {
     if (settingsOpen) {
-      settingsPane.current?.scrollIntoView?.({ block: 'start' })
+      if (!hasUtility) settingsPane.current?.scrollIntoView?.({ block: 'start' })
       settingsPane.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
     } else if (restoreSettings.current) {
       restoreSettings.current = false
@@ -455,15 +468,16 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
       if (list.current) list.current.scrollTop = previousScroll.current.list
       settingsTrigger.current?.focus({ preventScroll: true })
     }
-  }, [settingsOpen])
+  }, [settingsOpen, hasUtility, desktop])
 
   const [filter, setFilter] = useState<'all' | 'live' | 'favorites'>('all')
   const [favorites, setFavorites] = useState<SportsFavorite[]>(() => readSportsFavorites(now.getTime()))
   const listId = useId()
-  const [expandedLeagues, setExpandedLeagues] = useState<string[]>([])
+  const [toggledLeagues, setToggledLeagues] = useState<string[]>([])
   function toggleLeague(id: string) {
-    setExpandedLeagues(previous => previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id])
+    setToggledLeagues(previous => previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id])
   }
+  const isExpanded = (id: string) => hasUtility !== toggledLeagues.includes(id)
   const [favoriteLeagues, setFavoriteLeagues] = useState<string[]>(readFavoriteCompetitions)
   const [embedded] = useState(() => readViewOptions(window.location.href).embedded)
   usePushSync(favorites, favoriteLeagues, !embedded)
@@ -528,11 +542,46 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
   }
 
   const label = (competition: (typeof sections)[number]['competition']) => `${competitionCountry(competition, language)} · ${competitionName(competition, language)}`
+  const searchGames = hasUtility && searchExpanded ? sections.flatMap(({ competition, matches }) =>
+    isTeamSport(competition.id) ? matches.flatMap<MatchResult>(match => {
+      if (!match.home || !match.away) return []
+      const competitionLabel = label(competition)
+      return [{
+        kind: 'match', id: favoriteKey(competition.id, match.id), competition: competition.id, competitionLabel, match,
+        name: `${teamName(match.home.name, language)} – ${teamName(match.away.name, language)}`,
+        description: `${competitionLabel} · ${whenLabel(match, time, t)}`,
+        logo: match.home.logo, country: null,
+      }]
+    }) : []) : undefined
+  // Only a deliberate selection may open a modal. A desktop preview never takes focus.
+  const candidates = desktop ? [
+    ...(filter === 'favorites' ? favoriteMatches : []),
+    ...shown.filter(({ competition }) => isExpanded(competition.id))
+      .flatMap(({ competition, matches }) => matches.map(match => ({ competition, match }))),
+  ].filter(({ competition, match }) => match.home && match.away && isTeamSport(competition.id)) : []
+  const explicit = candidates.find(({ competition, match }) => competition.id === opened?.competition && match.id === opened.match.id)
+  const preview = explicit ?? (dismissed || failed || offline || cached ? null : candidates.find(({ match }) => match.status === 'live') ?? candidates[0])
+  const profile = desktop && searchExpanded ? searchProfile : null
+  const active = desktop
+    ? preview && !settingsOpen && !standingsOf && !profile
+      ? { competition: preview.competition.id, label: label(preview.competition), match: preview.match } : null
+    : opened
+  const split = desktop && Boolean(active || settingsOpen || standingsOf || profile)
+  function resetDetail() {
+    setOpened(null)
+    setStandingsOf(null)
+    setSearchProfile(null)
+    setDismissed(false)
+  }
+  useLayoutEffect(() => { resetDetail() }, [day.code, filter, desktop, language])
   function row(competition: (typeof sections)[number]['competition'], match: SportsMatch, inFavorites: boolean) {
     return (
       <MatchRow
         key={`${inFavorites ? 'fav' : competition.id}-${match.id}`}
         match={match}
+        selected={desktop && (profile?.kind === 'match'
+          ? profile.id === favoriteKey(competition.id, match.id)
+          : active?.competition === competition.id && active.match.id === match.id)}
         time={time}
         t={t}
         language={language}
@@ -540,7 +589,11 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
         onToggleFavorite={() => toggleFavorite(competition.id, match)}
         context={inFavorites ? label(competition) : undefined}
         // Team sports have statistics; a race weekend or a fight card has none at the source.
-        onOpen={match.away && isTeamSport(competition.id) ? () => setOpened({ competition: competition.id, label: label(competition), match }) : undefined}
+        onOpen={match.away && isTeamSport(competition.id) ? () => {
+          resetDetail()
+          if (settingsOpen) closeSettings()
+          setOpened({ competition: competition.id, label: label(competition), match })
+        } : undefined}
       />
     )
   }
@@ -564,6 +617,7 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
   }
 
   function closeSearch() {
+    setSearchProfile(null)
     setSearchExpanded(false)
     searchTrigger.current?.focus({ preventScroll: true })
   }
@@ -573,6 +627,7 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
   }
   function toggleSettings() {
     if (settingsOpen) { closeSettings(); return }
+    if (searchExpanded) closeSearch()
     previousScroll.current = { page: document.scrollingElement?.scrollTop ?? 0, list: list.current?.scrollTop ?? 0 }
     setSettingsOpen(true)
   }
@@ -606,7 +661,7 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
           </section>
         )}
         {shown.map(({ competition, matches }) => {
-          const expanded = expandedLeagues.includes(competition.id)
+          const expanded = isExpanded(competition.id)
           const matchesId = `${listId}-${competition.id}`
           const isCup = competition.group === 'cups'
           const open = (isCup ? t.openBracket : t.openTable)(label(competition))
@@ -620,8 +675,8 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
                   <span className="sp-comp-label"><span className="sp-comp-country">{competitionCountry(competition, language)}</span><b>{competitionName(competition, language)}</b></span>
                 </button>
                 {hasStandings(competition.id) && (
-                  <button type="button" className="sp-comp-table" aria-label={open} title={open} onClick={() => setStandingsOf(competition)}>
-                    {isCup ? t.bracket : 'Tabelle'}
+                  <button type="button" className="sp-comp-table" aria-label={open} title={open} onClick={() => { resetDetail(); if (settingsOpen) closeSettings(); setStandingsOf(competition) }}>
+                    {isCup ? t.bracket : language === 'de' ? 'Tabelle' : 'Table'}
                   </button>
                 )}
                 <Star league on={favoriteLeagues.includes(competition.id)} name={label(competition)} t={t} onToggle={() => toggleFavoriteLeague(competition.id)} />
@@ -651,8 +706,14 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
     <span>{statusText}</span>{refreshing && <span className="sp-sr">{t.refreshing}</span>}
   </div>
 
+  const settings = settingsOpen && (
+    <div ref={settingsPane} className={compact ? 'sp-compact-settings' : 'sp-settings-pane'}>
+      <SportsSettings language={language} selection={selection} t={t} favorites={favorites} favoriteLeagues={favoriteLeagues} onToggle={toggle} onMove={move} onReset={() => change(presetSelection)} onClose={closeSettings} />
+    </div>
+  )
   return (
-    <article style={{ '--sp-utility-height': `${hasUtility ? utilityHeight : 0}px` } as CSSProperties} className={`panel start-sports sp-overview${hasUtility ? ' has-utility' : ''}${cached || offline ? ' is-snapshot' : ''}`} aria-label={`${t.eyebrow} · ${t.title}`}>
+    <ScoreLayout.Provider value={desktop ? 'desktop' : hasUtility ? 'phone' : 'embedded'}>
+    <article style={{ '--sp-utility-height': `${hasUtility ? utilityHeight : 0}px` } as CSSProperties} className={`panel start-sports sp-overview${hasUtility ? ' has-utility' : ''}${cached || offline ? ' is-snapshot' : ''}${split ? ' has-detail' : ''}`} aria-label={`${t.eyebrow} · ${t.title}`}>
       {compact ? (
         <header className="panel-header">
           <h2>{t.title}</h2>
@@ -663,9 +724,8 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
         </header>
       ) : <h2 className="sp-sr">{t.title}</h2>}
 
-      {settingsOpen ? (
-        <div ref={settingsPane} className={compact ? 'sp-compact-settings' : undefined}><SportsSettings language={language} selection={selection} t={t} favorites={favorites} favoriteLeagues={favoriteLeagues} onToggle={toggle} onMove={move} onReset={() => change(presetSelection)} onClose={closeSettings} /></div>
-      ) : (
+      <div className="sp-board">
+      {settingsOpen && !desktop ? settings : (
         <>
           <div className="sp-toolbar sp-toolbar-compact">
             <div className="sp-date-row">
@@ -685,19 +745,19 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
                   setOffset(Math.max(-maxOffset, Math.min(maxOffset, daysUntil(now, iso))))
                 }}
               >
-                <span className="sp-date-label">{offset === 0 ? t.today : <><span className="sp-date-weekday">{fullDayFormat.format(day.date).replace(dayFormat.format(day.date), '')}</span><span>{dayFormat.format(day.date)}</span></>}</span>
+                <span className="sp-date-label">{offset === 0 ? <>{t.today}{hasUtility && <small className="sp-current-date"> · {dayFormat.format(day.date)}</small>}</> : <><span className="sp-date-weekday">{fullDayFormat.format(day.date).replace(dayFormat.format(day.date), '')}</span><span>{dayFormat.format(day.date)}</span></>}</span>
               </DatePicker>
               <button type="button" className="sp-step" disabled={offset >= maxOffset} aria-label={t.next} onClick={() => { setAuto(false); setOffset((value) => value + 1) }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg></button>
             </div>
             {offset !== 0 && <button type="button" className="sp-today" aria-label={t.backToday} onClick={() => { setAuto(false); setOffset(0) }}>{t.today}</button>}
-            <button ref={searchTrigger} type="button" className="sp-icon-button sp-search-toggle" aria-label={searchExpanded ? t.closeSearch : t.openSearch} aria-expanded={searchExpanded} onClick={() => searchExpanded ? closeSearch() : setSearchExpanded(true)}>
+            <button ref={searchTrigger} type="button" className="sp-icon-button sp-search-toggle" aria-label={searchExpanded ? t.closeSearch : t.openSearch} aria-expanded={searchExpanded} onClick={() => { if (settingsOpen) closeSettings(); if (searchExpanded) closeSearch(); else setSearchExpanded(true) }}>
               {searchExpanded ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg> : <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>}
             </button>
             {!hasUtility && !compact && settingsControl}
             </div>
-            {searchExpanded && <SportsSearch language={language} autoFocus onCollapse={closeSearch} />}
+            {searchExpanded && <SportsSearch key={desktop ? 'desktop' : 'modal'} language={language} autoFocus games={searchGames} onCollapse={closeSearch} onDock={desktop ? setSearchProfile : undefined} />}
             <div className="sp-filter" role="group" aria-label={t.title}>
-              <button type="button" className={filter === 'all' ? 'active' : ''} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>{t.all}</button>
+              <button type="button" className={filter === 'all' ? 'active' : ''} aria-label={t.all} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>{t.all}{hasUtility && scores && <b>{sections.reduce((count, section) => count + section.matches.length, 0)}</b>}</button>
               <button type="button" className={filter === 'live' ? 'active is-live' : ''} aria-pressed={filter === 'live'} onClick={() => setFilter('live')}>{t.live} <b>{liveCount}</b></button>
               <button type="button" className={filter === 'favorites' ? 'active is-favorites' : ''} aria-pressed={filter === 'favorites'} aria-label={t.favorites} title={t.favorites} onClick={() => setFilter('favorites')}>{t.favorites} <b>{favoriteCount}</b></button>
             </div>
@@ -711,12 +771,23 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
 
         </>
       )}
+      </div>
       {hasUtility ? <>
         <div className="sp-utility-spacer" aria-hidden="true" style={{ height: utilityHeight }} />
         <SportsUtilityBar label={t.tools} status={status} onHeightChange={setUtilityHeight}>{appearanceControls}{settingsControl}</SportsUtilityBar>
       </> : <div className="sp-inline-status">{status}</div>}
-      {opened && <MatchDetails competition={opened.competition} competitionLabel={opened.label} match={opened.match} language={language} onClose={() => setOpened(null)} />}
-      {standingsOf && <CompetitionPanel competition={standingsOf} language={language} onClose={() => setStandingsOf(null)} />}
+      <div className="sp-detail-pane" onFocusCapture={() => {
+        // Keep the preview stable during score refreshes once the user explores it.
+        if (desktop && active && !explicit) setOpened(active)
+      }}>
+        {desktop && settings}
+        {!settingsOpen && (profile
+          ? <SearchProfile key={`${profile.kind}-${profile.id}`} result={profile} language={language} onClose={() => { setSearchProfile(null); searchTrigger.current?.closest('.sp-toolbar')?.querySelector('input')?.focus() }} />
+          : standingsOf
+            ? <CompetitionPanel key={standingsOf.id} competition={standingsOf} language={language} onClose={() => setStandingsOf(null)} />
+            : active && <MatchDetails key={favoriteKey(active.competition, active.match.id)} competition={active.competition} competitionLabel={active.label} match={active.match} language={language} onClose={() => { setOpened(null); setDismissed(true) }} />)}
+      </div>
     </article>
+    </ScoreLayout.Provider>
   )
 }

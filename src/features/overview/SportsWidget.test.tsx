@@ -401,6 +401,50 @@ describe('SportsWidget', () => {
     return { name, jersey, position: null, x: null, y: null, rating: null, profileId: null, subIn: null, subOut: null, captain: false, ...rest }
   }
 
+  it('previews a live match beside the desktop list and lets the user switch or dismiss it', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(min-width: 961px)', addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    api.loadMatchDetails.mockResolvedValue(details)
+    render(<SportsWidget language="de" now={now} appearanceControls={<span />} />)
+    const preview = within(await screen.findByRole('region', { name: 'Bayern München – Borussia Dortmund' }))
+    expect(await preview.findByRole('tab', { name: 'Übersicht', selected: true })).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    const next = screen.getByRole('button', { name: 'Statistik RB Leipzig gegen VfB Stuttgart' })
+    fireEvent.click(next)
+    expect(next.getAttribute('aria-current')).toBe('true')
+    const panel = await screen.findByRole('region', { name: 'RB Leipzig – VfB Stuttgart' })
+    fireEvent.keyDown(panel, { key: 'Escape' })
+    expect(next.hasAttribute('aria-current')).toBe(false)
+    expect(screen.queryByRole('tab')).toBeNull()
+  })
+
+  it('finds a match from the selected day even without remote profile results', async () => {
+    api.searchSports.mockResolvedValue([])
+    api.loadMatchDetails.mockResolvedValue(details)
+    render(<SportsWidget language="de" now={now} appearanceControls={<span />} />)
+    await screen.findByText('Bayern München')
+    fireEvent.click(document.querySelector('.sp-search-toggle')!)
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Munchen' } })
+    fireEvent.click(screen.getByRole('option', { name: /Bayern München – Borussia Dortmund/ }))
+    expect(await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' })).toBeTruthy()
+  })
+
+  it('opens phone details only on tap and can switch between single and combined lineups', async () => {
+    api.loadMatchDetails.mockResolvedValue(details)
+    render(<SportsWidget language="de" now={now} appearanceControls={<span />} />)
+    const game = await screen.findByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' })
+    expect(api.loadMatchDetails).not.toHaveBeenCalled()
+    fireEvent.click(game)
+    const panel = within(await screen.findByRole('dialog'))
+    expect(await panel.findByText('Waldemar Anton')).toBeTruthy()
+    expect(document.querySelector('.md-running-score')).toBeNull() // Incomplete list of goals
+    fireEvent.click(panel.getByRole('tab', { name: 'Aufstellung' }))
+    expect(panel.queryByText('Kobel')).toBeNull()
+    fireEvent.click(panel.getByRole('button', { name: 'Beide' }))
+    expect(panel.getByText('Kobel')).toBeTruthy()
+  })
+
   it.each(['missing IDs', 'profile requests return 502'])('opens team and player match data when %s', async (failure) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 404 })))
     const hasIds = failure !== 'missing IDs'

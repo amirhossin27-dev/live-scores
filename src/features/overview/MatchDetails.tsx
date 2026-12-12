@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { SideDrawer } from '../../components/SideDrawer'
+import { useScoreLayout } from '../../components/ScoreLayout'
 import { DetailBack, DetailBoundary, DetailStack, useDetailNavigation, useDetailTitle } from '../../components/DetailNavigation'
 import { NationalTeamProfile } from './NationalTeamProfile'
 import './sportsDetailPanel.css'
@@ -235,6 +236,7 @@ function Person({ name, sides, lineups, t, onOpen }: { name: string | null; side
 }
 
 interface MomentsProps {
+  recent?: boolean
   events: SportsEvent[]
   t: Copy
   details: SportsMatchDetails
@@ -242,12 +244,17 @@ interface MomentsProps {
 }
 
 /** Goals, cards and substitutions; a line "Half-time" (with the score at the break) parts the two halves, "Extra time" the extra time. */
-function Moments({ events, t, details, onOpenPlayer }: MomentsProps) {
+function Moments({ events, t, details, onOpenPlayer, recent }: MomentsProps) {
   if (events.length === 0) return <p className="md-empty">{t.noMoments}</p>
   const halftimeScore = details.homePeriods.length > 0 && details.awayPeriods.length > 0 ? `${details.homePeriods[0]}:${details.awayPeriods[0]}` : null
   // the break is there once the match has reached it: a moment after it, the half-time itself, the second half or the end
   const running = details.status === 'live' ? (details.statusText === 'HT' ? 2 : phaseOf(details.statusText) ?? 1) : details.status === 'finished' ? 2 : 1
   const items: ReactNode[] = []
+  const score = { home: 0, away: 0 }
+  const isGoal = (event: SportsEvent) => ['goal', 'penalty', 'own-goal'].includes(event.kind)
+  // Some feeds omit events or include a shootout. Never infer intermediate scores from a partial list.
+  const complete = (['home', 'away'] as const).every(side =>
+    String(events.filter(event => isGoal(event) && event.side === side).length) === details[side].score)
   let phase = 1
   const breakLine = (next: number) => (
     <li key={`break-${next}`} className="md-break" aria-label={next === 2 ? t.halftimeBreak : t.extraTimeBreak}>
@@ -278,16 +285,19 @@ function Moments({ events, t, details, onOpenPlayer }: MomentsProps) {
         {(event.kind === 'goal' || event.kind === 'penalty') && event.other && <small className="md-assist" title={t.assist}>({person(event.other)})</small>}
       </span>
     )
+    if (isGoal(event)) score[event.side]++
     items.push(
       <li key={`${event.minute}-${event.kind}-${index}`} className={`md-moment is-${event.side}`}>
         <span className="md-minute">{event.minute}</span>
         <EventIcon event={event} t={t} />
+        {recent && <Crest side={details[event.side]} />}
         {who}
+        {recent && complete && isGoal(event) && <b className="md-running-score">{score.home} : {score.away}</b>}
       </li>,
     )
   })
   if (phase === 1 && running >= 2) items.push(breakLine(2))
-  return <ol className="md-moments">{items}</ol>
+  return <ol className={recent ? 'md-moments md-recent' : 'md-moments'}>{recent ? items.reverse().slice(0, 6) : items}</ol>
 }
 
 /** Referee (with his nationality) and stadium (with the flag of its country) at the bottom of the timeline, one compact line. */
@@ -312,7 +322,7 @@ function MatchFacts({ details, t, language }: { details: SportsMatchDetails; t: 
   )
 }
 
-type Tab = 'stats' | 'moments' | 'lineups' | 'table' | 'scorers' | 'bracket' | 'stream'
+type Tab = 'overview' | 'stats' | 'moments' | 'lineups' | 'table' | 'scorers' | 'bracket' | 'stream'
 
 interface MatchViewProps {
   competition: string
@@ -329,6 +339,7 @@ export function MatchView(props: MatchViewProps) {
   return <DetailBoundary><MatchContent {...props} /></DetailBoundary>
 }
 function MatchContent({ competition, competitionLabel, match, language, onBack, backLabel }: MatchViewProps) {
+  const focus = useScoreLayout() !== 'embedded'
   const t = copy[language === 'de' ? 'de' : 'en']
   const locale = localeFor(language)
   const { details, failed, loading, retry } = useMatchDetails(competition, match.id)
@@ -353,9 +364,10 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
     navigation.push({ backLabel: t.backToMatch, content: <MatchPlayerProfile player={player} club={club?.name ?? ''} match={profileMatch} language={language} locale={locale} backLabel={t.backToMatch} /> })
   }
   const lines = details ? statLines(details, football, language, locale) : []
-  // Football opens on the timeline; the other sports only have statistics. After them the table (football: and the top scorers) and the tree, once loaded.
+  // Keep the dashboard's compact timeline and every sport-specific tab.
   const standingsTabs = standingsViews(standings).map((view) => ({ id: view as Tab, label: t[view] }))
   const tabs: { id: Tab; label: string }[] = [
+    ...(football && focus ? [{ id: 'overview' as const, label: language === 'de' ? 'Übersicht' : 'Overview' }] : []),
     ...(football
       ? [{ id: 'moments' as const, label: t.moments }, { id: 'stats' as const, label: t.stats }, { id: 'lineups' as const, label: t.lineups }]
       : [{ id: 'stats' as const, label: t.stats }]),
@@ -374,10 +386,10 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
     body = loading
       ? <p className="md-empty" aria-live="polite">{t.loading}</p>
       : <div className="md-empty" aria-live="polite"><span>{t.down}</span> <button type="button" className="sp-text-button" onClick={retry}>{t.retry}</button></div>
-  } else if (tab === 'stats') {
-    body = lines.length === 0 ? <p className="md-empty">{t.noStats}</p> : (
+  } else if (tab === 'stats' || tab === 'overview') {
+    const stats = lines.length === 0 ? <p className="md-empty">{t.noStats}</p> : (
       <ul className="md-stats md-stats-compact" aria-label={t.stats}>
-        {lines.map((line) => (
+        {(tab === 'overview' ? lines.slice(0, 3) : lines).map((line) => (
           <li key={line.key} className={`md-stat${line.key === 'possessionPct' || line.key === 'totalShots' || line.key === 'shotsOnTarget' ? ' is-key-stat' : ''}`}>
             <b className={line.share !== null && line.share > 0.5 ? 'is-leading' : undefined}>{line.home}</b>
             <span>{line.label}</span>
@@ -392,6 +404,12 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
         ))}
       </ul>
     )
+    body = tab === 'stats' ? stats : <div className="md-overview">
+      <h3>{t.moments}<button type="button" onClick={() => setChosenTab('moments')}>{language === 'de' ? 'Alle ansehen' : 'View all'} ›</button></h3>
+      <Moments recent events={details.events} t={t} details={details} onOpenPlayer={openPlayer} />
+      {lines.length > 0 && <><h3>{t.stats}<button type="button" onClick={() => setChosenTab('stats')}>{language === 'de' ? 'Alle ansehen' : 'View all'} ›</button></h3>{stats}</>}
+      <MatchFacts details={details} t={t} language={language} />
+    </div>
   } else if (tab === 'moments') {
     body = <><Moments events={details.events} t={t} details={details} onOpenPlayer={openPlayer} /><MatchFacts details={details} t={t} language={language} /></>
   } else {
@@ -418,11 +436,14 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
   return (
     <>
       <DetailBack onBack={onBack} label={backLabel ?? t.back} />
-      <div className={`md-head is-${details?.status ?? match.status}`}>
+      <div className={`md-head is-${details?.status ?? match.status}${tab === 'overview' ? '' : ' is-condensed'}`}>
         {teamButton('home', home, homeName)}
         <span className="md-result">
           <b>{scored ? `${home?.score ?? '–'} : ${away?.score ?? '–'}` : '– : –'}</b>
           <small>{details ? statusLabel(details, t, time) : ''}</small>
+          {tab === 'overview' && details && details.homePeriods.length > 0 && details.awayPeriods.length > 0 &&
+            (details.status === 'finished' || details.statusText === 'HT' || (phaseOf(details.statusText) ?? 1) > 1) &&
+            <span className="md-half-score">{language === 'de' ? 'HZ' : 'HT'} {details.homePeriods[0]} : {details.awayPeriods[0]}</span>}
         </span>
         {teamButton('away', away, awayName)}
       </div>
@@ -489,6 +510,7 @@ interface MatchDetailsProps {
 /** The match panel, opened from a line of the live scores; matches opened inside it (form, team page, profile) lie over it. */
 export function MatchDetails({ competition, competitionLabel, match, language, onClose }: MatchDetailsProps) {
   const t = copy[language === 'de' ? 'de' : 'en']
+  const closeLabel = useScoreLayout() === 'embedded' ? t.close : language === 'de' ? 'Schließen' : 'Close'
   return (
     <MatchLayers
       language={language}
@@ -497,7 +519,7 @@ export function MatchDetails({ competition, competitionLabel, match, language, o
         const shown = match
         const title = shown?.home && shown.away ? `${teamName(shown.home.name, language)} – ${teamName(shown.away.name, language)}` : competitionLabel
         const subtitle = competitionLabel
-        return <SideDrawer className="sports-detail-drawer" title={title} subtitle={subtitle} closeLabel={t.close} onClose={onClose}>{content}</SideDrawer>
+        return <SideDrawer className="sports-detail-drawer" title={title} subtitle={subtitle} closeLabel={closeLabel} onClose={onClose}>{content}</SideDrawer>
       }}
     >
       <MatchView competition={competition} competitionLabel={competitionLabel} match={match} language={language} />

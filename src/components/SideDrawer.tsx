@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useDetailNavigation } from './DetailNavigation'
 import { useModal } from './useModal'
+import { useScoreLayout } from './ScoreLayout'
 import './SideDrawer.css'
 
 interface SideDrawerProps {
@@ -27,6 +28,8 @@ interface SideDrawerProps {
 /** Panel that slides in from the right edge, like the detail panels of GitHub; closes on Escape or a click on the backdrop. */
 export function SideDrawer({ title, subtitle, closeLabel, onClose, children, footer, className = '', wide = false, dismissible = true, onBackdropClose, aside }: SideDrawerProps) {
   const titleId = useId()
+  const layout = useScoreLayout()
+  const docked = layout === 'desktop'
 
   const origin = useRef<HTMLSpanElement>(null)
   const backdrop = useRef<HTMLDivElement>(null)
@@ -44,19 +47,19 @@ export function SideDrawer({ title, subtitle, closeLabel, onClose, children, foo
   })
   const navigation = useDetailNavigation()
   const heading = navigation?.title ?? title
-  useModal(backdrop, true, () => {
+  function dismiss() {
     if (!dismissible) return
     if (navigation?.depth) navigation.back()
     else onClose()
-  })
+  }
+  useModal(backdrop, !docked, dismiss)
 
-  return <><span ref={origin} hidden />{createPortal(
-    <div ref={backdrop} className="side-drawer-backdrop" onMouseDown={(event) => {
-      if (event.target !== event.currentTarget) return
-      if (onBackdropClose) onBackdropClose()
-      else if (dismissible) onClose()
-    }}>
-      <aside className={`side-drawer${wide ? ' is-wide' : ''}${aside ? ' is-split' : ''}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+  const panel = (
+      <aside className={`side-drawer${wide ? ' is-wide' : ''}${aside ? ' is-split' : ''}${className ? ` ${className}` : ''}`}
+        data-layout={layout} role={docked ? 'region' : 'dialog'} aria-modal={docked ? undefined : true} aria-labelledby={titleId} tabIndex={-1}
+        onKeyDown={docked ? event => {
+          if (event.key === 'Escape' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) dismiss()
+        } : undefined}>
         {aside && <section className="side-drawer-aside">{aside}</section>}
         <div className="side-drawer-main">
           <header className="side-drawer-header">
@@ -75,6 +78,15 @@ export function SideDrawer({ title, subtitle, closeLabel, onClose, children, foo
           {footer && <footer className="side-drawer-footer">{footer}</footer>}
         </div>
       </aside>
+  )
+  if (docked) return panel
+  return <><span ref={origin} hidden />{createPortal(
+    <div ref={backdrop} className="side-drawer-backdrop" onMouseDown={(event) => {
+      if (event.target !== event.currentTarget) return
+      if (onBackdropClose) onBackdropClose()
+      else if (dismissible) onClose()
+    }}>
+      {panel}
     </div>, document.body,
   )}</>
 }

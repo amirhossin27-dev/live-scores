@@ -5,12 +5,12 @@ import { SideDrawer } from '../../components/SideDrawer'
 import './sportsDetailPanel.css'
 import type { Language } from '../../types/platform'
 import { CountryFlag } from './CountryFlag'
-import { MatchLayers } from './MatchDetails'
+import { MatchDetails, MatchLayers } from './MatchDetails'
 import { PlayerProfile } from './PlayerProfile'
 import { TeamProfile } from './TeamProfile'
 import { localeFor } from './overviewCopy'
 import { searchSports } from './sportsApi'
-import type { SportsSearchResult } from './sportsApi'
+import type { SportsMatch, SportsSearchResult } from './sportsApi'
 import './sportsSearch.css'
 
 const copy = {
@@ -29,8 +29,8 @@ const copy = {
     filter: 'Suchergebnisse filtern',
     results: 'Suchergebnisse',
     count: (n: number) => `${n} Treffer`,
-    kinds: { player: 'Spieler', coach: 'Trainer', club: 'Vereine', national: 'Nationalteams' },
-    singular: { player: 'Spieler', coach: 'Trainer', club: 'Verein', national: 'Nationalmannschaft' },
+    kinds: { match: 'Spiele', player: 'Spieler', coach: 'Trainer', club: 'Vereine', national: 'Nationalteams' },
+    singular: { match: 'Spiel', player: 'Spieler', coach: 'Trainer', club: 'Verein', national: 'Nationalmannschaft' },
     backTo: (name: string) => `Zurück zu ${name}`,
   },
   en: {
@@ -48,17 +48,26 @@ const copy = {
     filter: 'Filter search results',
     results: 'Search results',
     count: (n: number) => `${n} ${n === 1 ? 'result' : 'results'}`,
-    kinds: { player: 'Players', coach: 'Coaches', club: 'Clubs', national: 'National teams' },
-    singular: { player: 'Player', coach: 'Coach', club: 'Club', national: 'National team' },
+    kinds: { match: 'Matches', player: 'Players', coach: 'Coaches', club: 'Clubs', national: 'National teams' },
+    singular: { match: 'Match', player: 'Player', coach: 'Coach', club: 'Club', national: 'National team' },
     backTo: (name: string) => `Back to ${name}`,
   },
 }
 
-type Kind = SportsSearchResult['kind']
-const kinds: Kind[] = ['player', 'coach', 'club', 'national']
+export type MatchResult = Omit<SportsSearchResult, 'kind'> & {
+  kind: 'match'
+  competition: string
+  competitionLabel: string
+  match: SportsMatch
+}
+export type SearchResult = SportsSearchResult | MatchResult
+type Kind = SearchResult['kind']
+const profileKinds: Kind[] = ['player', 'coach', 'club', 'national']
+const normalize = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
 
-function SearchProfile({ result, language, onClose }: { result: SportsSearchResult; language: Language; onClose: () => void }) {
+export function SearchProfile({ result, language, onClose }: { result: SearchResult; language: Language; onClose: () => void }) {
   const t = copy[language === 'de' ? 'de' : 'en']
+  if (result.kind === 'match') return <MatchDetails competition={result.competition} competitionLabel={result.competitionLabel} match={result.match} language={language} onClose={onClose} />
   return <MatchLayers language={language} frame={(content) => <SideDrawer className="sports-detail-drawer" title={result.name} subtitle={t.singular[result.kind]} closeLabel={t.close} onClose={onClose}>{content}</SideDrawer>}><SearchRoot result={result} language={language} onClose={onClose} /></MatchLayers>
 }
 function SearchRoot({ result, language, onClose }: { result: SportsSearchResult; language: Language; onClose: () => void }) {
@@ -70,8 +79,17 @@ function SearchRoot({ result, language, onClose }: { result: SportsSearchResult;
     : <PlayerProfile id={result.id} name={result.name} language={language} locale={localeFor(language)} backLabel={t.back} onBack={onClose} onOpenTeam={openTeam} />
 }
 
-/** Debounced football discovery, independent of the selected day and competitions. */
-export function SportsSearch({ language, autoFocus = false, onCollapse }: { language: Language; autoFocus?: boolean; onCollapse?: () => void }) {
+interface SearchProps {
+  language: Language
+  autoFocus?: boolean
+  onCollapse?: () => void
+  onDock?: (result: SearchResult) => void
+  games?: MatchResult[]
+}
+
+/** Search loaded fixtures immediately, then append profiles from the debounced API. */
+export function SportsSearch({ language, autoFocus = false, onCollapse, onDock, games }: SearchProps) {
+  const kinds: Kind[] = games ? ['match', ...profileKinds] : profileKinds
   const lang = language === 'de' ? 'de' : 'en'
   const t = copy[lang]
   const id = useId()
@@ -84,7 +102,7 @@ export function SportsSearch({ language, autoFocus = false, onCollapse }: { lang
   const [attempt, setAttempt] = useState(0)
   const [loaded, setLoaded] = useState<{ key: string; results: SportsSearchResult[] } | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
-  const [selected, setSelected] = useState<SportsSearchResult | null>(null)
+  const [selected, setSelected] = useState<SearchResult | null>(null)
   const restoreSearch = useRef(false)
   const [availableHeight, setAvailableHeight] = useState(420)
   useLayoutEffect(() => {
@@ -97,9 +115,13 @@ export function SportsSearch({ language, autoFocus = false, onCollapse }: { lang
   const term = query.trim()
   const key = `${lang}|${term}`
   const ready = term.length >= 2
-  const results = loaded?.key === key ? loaded.results : null
+  const profiles = loaded?.key === key ? loaded.results : null
+  const needle = normalize(term)
+  const fixtures = ready && games ? games.filter(game => normalize([game.name, game.match.home?.shortName, game.match.away?.shortName].join(' ')).includes(needle)) : []
+  const results = profiles || fixtures.length ? [...fixtures, ...(profiles ?? [])] : null
   const shown = (results ?? []).filter((item) => kind === 'all' || item.kind === kind)
-  const pending = ready && results === null && failed !== key
+  const pending = kind !== 'match' && ready && profiles === null && failed !== key
+  const unavailable = kind !== 'match' && failed === key
   const expanded = open && ready
 
   useEffect(() => {
@@ -150,8 +172,9 @@ export function SportsSearch({ language, autoFocus = false, onCollapse }: { lang
     }
   }, [expanded])
 
-  function choose(result: SportsSearchResult) {
-    setSelected(result)
+  function choose(result: SearchResult) {
+    if (onDock) onDock(result)
+    else setSelected(result)
     setOpen(false)
     setActive(-1)
   }
@@ -188,11 +211,11 @@ export function SportsSearch({ language, autoFocus = false, onCollapse }: { lang
             aria-activedescendant={expanded && active >= 0 && shown[active] ? `${id}-result-${active}` : undefined}
             autoFocus={autoFocus} autoComplete="off" spellCheck={false} maxLength={80} value={query}
             onChange={(event) => { setQuery(event.target.value); setOpen(true); setActive(-1) }}
-            onFocus={() => setOpen(true)} onKeyDown={onKeyDown}
+            onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onKeyDown={onKeyDown}
           />
           {query && <button type="button" className="sp-search-clear" aria-label={t.clear} onClick={() => { setQuery(''); setActive(-1); input.current?.focus() }}>×</button>}
         </div>
-        <span id={`${id}-hint`} className="sp-search-hint">{t.hint}</span>
+        <span id={`${id}-hint`} className="sp-search-hint">{games && (lang === 'de' ? 'Auch Spiele des gewählten Tages. ' : 'Includes matches on the selected day. ')}{t.hint}</span>
         {expanded && (
           <div className={`sp-search-popover${availableHeight < 190 ? ' is-short' : ''}${shown.length ? ' has-results' : ''}`} style={{ '--sp-search-room': `${availableHeight}px` } as CSSProperties}>
             <div className="sp-search-filters" role="group" aria-label={t.filter}>
@@ -206,8 +229,8 @@ export function SportsSearch({ language, autoFocus = false, onCollapse }: { lang
               ))}
             </div>
             <p className="sp-search-status" role="status">
-              {pending ? t.loading : failed === key ? t.down : shown.length === 0 ? t.empty : t.count(shown.length)}
-              {failed === key && <button type="button" className="sp-text-button" onClick={() => { setFailed(null); setAttempt((value) => value + 1) }}>{t.retry}</button>}
+              {pending ? t.loading : unavailable ? t.down : shown.length === 0 ? t.empty : t.count(shown.length)}
+              {unavailable && <button type="button" className="sp-text-button" onClick={() => { setFailed(null); setAttempt((value) => value + 1) }}>{t.retry}</button>}
             </p>
             <ul id={`${id}-results`} className="sp-search-results" role="listbox" aria-label={t.results} aria-busy={pending}>
               {shown.map((result, index) => (
