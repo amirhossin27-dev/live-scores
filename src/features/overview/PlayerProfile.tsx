@@ -837,7 +837,7 @@ interface PlayerProfileProps {
   locale: string
   onBack: () => void
   backLabel?: string
-  renderFallback?: (error: ReactNode) => ReactNode
+  renderFallback?: (notice: ReactNode, loading: boolean) => ReactNode
   /** A club name of the profile opens the team page. */
   onOpenTeam?: (id: string) => void
 }
@@ -867,9 +867,8 @@ export function PlayerProfile({ id, name, language, locale, onBack, backLabel, r
   let body: ReactNode
   if (!profile) {
     const error = <div className="md-empty" aria-live="polite"><span>{t.down}</span> <button type="button" className="sp-text-button" onClick={retry}>{t.retry}</button></div>
-    body = loading
-      ? <p className="md-empty" aria-live="polite">{t.loading}</p>
-      : renderFallback ? renderFallback(error) : error
+    const notice = loading ? <p className="md-empty" aria-live="polite">{t.loading}</p> : error
+    body = renderFallback ? renderFallback(notice, loading) : notice
   } else {
     const current = profile.coachCareer?.find((stint) => stint.active)
     body = (

@@ -1,6 +1,6 @@
 import { useDetailNavigation } from '../../components/DetailNavigation'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent } from 'react'
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
 import { SideDrawer } from '../../components/SideDrawer'
 import './sportsDetailPanel.css'
 import type { Language } from '../../types/platform'
@@ -74,9 +74,17 @@ function SearchRoot({ result, language, onClose }: { result: SportsSearchResult;
   const t = copy[language === 'de' ? 'de' : 'en']
   const navigation = useDetailNavigation()!
   const openTeam = (id: string) => navigation.push({ backLabel: t.backTo(result.name), content: <TeamProfile team={{ id }} language={language} locale={localeFor(language)} backLabel={t.backTo(result.name)} onBack={navigation.back} /> })
-  return result.kind === 'club' || result.kind === 'national'
-    ? <TeamProfile team={{ id: result.id }} language={language} locale={localeFor(language)} backLabel={t.back} onBack={onClose} />
-    : <PlayerProfile id={result.id} name={result.name} language={language} locale={localeFor(language)} backLabel={t.back} onBack={onClose} onOpenTeam={openTeam} />
+  const team = result.kind === 'club' || result.kind === 'national'
+  const renderFallback = (notice: ReactNode) => <>
+    <header className={team ? 'tp-head' : 'pp-head'}>
+      {result.logo && <img className={team ? 'tp-crest' : 'pp-crest'} src={result.logo} alt="" referrerPolicy="no-referrer" />}
+      <div><h3>{result.name}</h3><p><CountryFlag country={result.country} language={language} />{result.description ?? t.singular[result.kind]}</p></div>
+    </header>
+    {notice}
+  </>
+  return team
+    ? <TeamProfile team={{ id: result.id }} language={language} locale={localeFor(language)} backLabel={t.back} onBack={onClose} renderFallback={renderFallback} />
+    : <PlayerProfile id={result.id} name={result.name} language={language} locale={localeFor(language)} backLabel={t.back} onBack={onClose} onOpenTeam={openTeam} renderFallback={renderFallback} />
 }
 
 interface SearchProps {

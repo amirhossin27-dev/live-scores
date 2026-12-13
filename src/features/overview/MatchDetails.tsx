@@ -23,6 +23,7 @@ import { OpenMatchContext } from './sportsMatchNav'
 import type { MatchTarget } from './sportsMatchNav'
 import { findPlayer, isCoachDismissal } from './sportsPlayers'
 import { useMatchDetails, useStandings } from './sportsHooks'
+import { useMatchPreview, useTablePreview } from './sportsPreview'
 import { teamName } from './sportsNames'
 import { standingsViews } from './sportsStandings'
 
@@ -30,6 +31,9 @@ const copy = {
   de: {
     close: 'Übersicht',
     loading: 'Spieldaten werden geladen …',
+    preview: 'ESPN-Vorschau · Weitere Spieldaten werden geladen …',
+    tablePreview: 'ESPN-Vorschau · Live-Tabelle wird geladen …',
+    tableDown: 'Die vollständige Tabelle ist gerade nicht erreichbar.',
     down: 'Die Spieldaten sind gerade nicht erreichbar.',
     retry: 'Erneut versuchen',
     stats: 'Statistik',
@@ -78,6 +82,9 @@ const copy = {
   en: {
     close: 'Overview',
     loading: 'Loading match data …',
+    preview: 'ESPN preview · Loading more match data …',
+    tablePreview: 'ESPN preview · Loading live standings …',
+    tableDown: 'Full standings are currently unavailable.',
     down: 'The match data is not reachable right now.',
     retry: 'Try again',
     stats: 'Statistics',
@@ -332,9 +339,20 @@ export function MatchView(props: MatchViewProps) {
 function MatchContent({ competition, competitionLabel, match, language, onBack, backLabel }: MatchViewProps) {
   const t = copy[language === 'de' ? 'de' : 'en']
   const locale = localeFor(language)
-  const { details, failed, loading, retry } = useMatchDetails(competition, match.id)
+  const { details: full, failed, loading, retry } = useMatchDetails(competition, match.id)
+  const preview = useMatchPreview(competition, match.id, loading)
+  const details: SportsMatchDetails | null = full ?? (preview && match.home && match.away
+    ? {
+      ...preview, competition, start: match.start,
+      home: { ...match.home, score: preview.homeScore ?? match.home.score },
+      away: { ...match.away, score: preview.awayScore ?? match.away.score },
+      status: preview.status ?? match.status, statusText: preview.statusText ?? match.statusText,
+    }
+    : null)
   // The table and the tree of the competition, with the two teams and the tie of this match marked.
-  const { standings } = useStandings(hasStandings(competition) ? competition : null, match.id)
+  const table = useStandings(hasStandings(competition) ? competition : null, match.id)
+  const tablePreview = useTablePreview(competition, table.loading)
+  const standings = table.standings ?? tablePreview
   const football = competition.startsWith('soccer/')
   const [chosenTab, setChosenTab] = useState<Tab | null>(null)
   const navigation = useDetailNavigation()!
@@ -368,8 +386,13 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
   if (tab === 'stream') {
     body = <Broadcasts competition={competition} matchId={match.id} language={language} />
   } else if ((tab === 'table' || tab === 'scorers' || tab === 'bracket') && standings) {
-    body = <StandingsBody standings={standings} view={tab} language={language} focus onOpenTeam={football ? openTeam : undefined} />
-  } else if (!details) {
+    body = <>
+      {!table.standings && tab === 'table' && <p className="sp-notice" role="status">{table.failed ? t.tableDown : t.tablePreview}
+        {table.failed && <button type="button" className="sp-text-button" onClick={table.retry}>{t.retry}</button>}
+      </p>}
+      <StandingsBody standings={standings} view={tab} language={language} focus onOpenTeam={football ? openTeam : undefined} />
+    </>
+  } else if (!details || !full && tab === 'lineups') {
     body = loading
       ? <p className="md-empty" aria-live="polite">{t.loading}</p>
       : <div className="md-empty" aria-live="polite"><span>{t.down}</span> <button type="button" className="sp-text-button" onClick={retry}>{t.retry}</button></div>
@@ -407,7 +430,7 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
     const content = <>{team && <Crest side={team} />}<strong>{name}</strong></>
     const id = side === 'home' ? details?.homeTeamId : details?.awayTeamId
     const lineup = details?.lineups.find((item) => item.side === side)
-    return football && details && team
+    return football && full && team
       ? <button type="button" className="md-side md-team-link" title={t.openTeam(name)} onClick={() => navigation.push({
         backLabel: t.backToMatch,
         content: <MatchTeamProfile team={team} profileId={id} competition={competitionLabel} lineup={lineup} match={profileMatch} language={language} locale={locale} backLabel={t.backToMatch} />,
@@ -428,11 +451,14 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
       </div>
 
       <SportsTabs tabs={tabs} active={tab} label={competitionLabel} onSelect={(id) => { setChosenTab(id) }}>
+        {!full && details && (tab === 'moments' || tab === 'stats') && <p className="sp-notice" role="status">
+          {failed ? t.down : t.preview} {failed && <button type="button" className="sp-text-button" onClick={retry}>{t.retry}</button>}
+        </p>}
         {body}
       </SportsTabs>
 
-      {failed && details && <p className="sp-notice">{t.down}</p>}
-      {(place || !!details?.attendance || details?.status === 'live') && <p className="sp-foot md-foot">
+      {failed && full && <p className="sp-notice">{t.down}</p>}
+      {full && (place || !!details?.attendance || details?.status === 'live') && <p className="sp-foot md-foot">
         {[place ? `${t.venue}: ${place}` : null, details?.attendance ? t.attendance(new Intl.NumberFormat(locale).format(details.attendance)) : null, details?.status === 'live' ? t.everyThirty : null].filter(Boolean).join(' · ')}
       </p>}
     </>

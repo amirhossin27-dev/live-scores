@@ -3,6 +3,23 @@ import { fetchJson, scoresApiBaseUrl } from '../../services/platformApi'
 export type { SportsStatus, SportsSide, SportsMatch, SportsCompetitionScores, SportsScores } from '../../../shared/scoreboard'
 import type { SportsStatus, SportsSide, SportsMatch, SportsScores } from '../../../shared/scoreboard'
 
+// Keep recent successful detail reads in this tab only. Never share an abortable request.
+const recent = new Map<string, { expires: number; data: unknown }>()
+async function loadDetail<T>(path: string, signal: AbortSignal | undefined, lifetime: (value: T) => number) {
+  signal?.throwIfAborted()
+  const cached = recent.get(path)
+  if (cached && cached.expires > Date.now()) return cached.data as T
+  const data = await fetchJson<T>(path, { signal })
+  signal?.throwIfAborted()
+  const ttl = lifetime(data)
+  if (ttl > 0) {
+    recent.delete(path)
+    if (recent.size >= 48) recent.delete(recent.keys().next().value!)
+    recent.set(path, { expires: Date.now() + ttl, data })
+  }
+  return data
+}
+
 export function loadSportsScores(competitions: string[], date: string, signal?: AbortSignal) {
   const query = new URLSearchParams({ competitions: competitions.join(','), date })
   return fetchJson<SportsScores>(`/api/sports/scores?${query.toString()}`, { signal }, scoresApiBaseUrl)
@@ -258,7 +275,7 @@ export function loadPlayerSeason(id: string, entry: string, signal?: AbortSignal
 }
 
 export function loadPlayerProfile(id: string, language: 'de' | 'en', signal?: AbortSignal) {
-  return fetchJson<SportsPlayerProfile>(`/api/sports/player?${new URLSearchParams({ id, language }).toString()}`, { signal })
+  return loadDetail<SportsPlayerProfile>(`/api/sports/player?${new URLSearchParams({ id, language }).toString()}`, signal, () => 120_000)
 }
 
 export function loadPlayerMatches(id: string, season: string, signal?: AbortSignal) {
@@ -368,7 +385,7 @@ export function loadStandings(competition: string, match: string | null, signal?
   const query = new URLSearchParams({ competition })
   if (match) query.set('match', match)
   if (season) query.set('season', season)
-  return fetchJson<SportsStandings>(`/api/sports/standings?${query.toString()}`, { signal })
+  return loadDetail<SportsStandings>(`/api/sports/standings?${query.toString()}`, signal, data => data.table || data.bracket ? 15_000 : 0)
 }
 
 /** The channels and streaming services of one country (DE, AT, CH, GB, US). */
@@ -484,7 +501,7 @@ export function loadNationalTeam(country: SportsCountry, signal?: AbortSignal) {
 
 export function loadTeam(ref: SportsTeamRef, signal?: AbortSignal) {
   const query = new URLSearchParams('id' in ref ? { id: ref.id } : { competition: ref.competition, match: ref.match, side: ref.side })
-  return fetchJson<SportsTeamProfile>(`/api/sports/team?${query.toString()}`, { signal })
+  return loadDetail<SportsTeamProfile>(`/api/sports/team?${query.toString()}`, signal, () => 120_000)
 }
 
 export interface SportsNewsItem {
@@ -513,5 +530,5 @@ export function findMatch(fotmob: string, signal?: AbortSignal) {
 
 export function loadMatchDetails(competition: string, id: string, signal?: AbortSignal) {
   const query = new URLSearchParams({ competition, id })
-  return fetchJson<SportsMatchDetails>(`/api/sports/match?${query.toString()}`, { signal })
+  return loadDetail<SportsMatchDetails>(`/api/sports/match?${query.toString()}`, signal, data => data.status === 'finished' ? 120_000 : 15_000)
 }

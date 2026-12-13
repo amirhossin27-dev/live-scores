@@ -484,7 +484,7 @@ interface TeamProfileProps {
   /** Shown as "back" when the page was opened from a match panel. */
   onBack?: () => void
   backLabel?: string
-  renderFallback?: (error: ReactNode) => ReactNode
+  renderFallback?: (notice: ReactNode, loading: boolean) => ReactNode
 }
 
 /**
@@ -517,9 +517,8 @@ function TeamContent({ team: current, language, locale, onBack, backLabel, rende
   let body: ReactNode
   if (!team) {
     const error = <div className="md-empty" aria-live="polite"><span>{missing ? t.notFound : t.down}</span> <button type="button" className="sp-text-button" onClick={retry}>{t.retry}</button></div>
-    body = loading
-      ? <p className="md-empty" aria-live="polite">{t.loading}</p>
-      : renderFallback ? renderFallback(error) : error
+    const notice = loading ? <p className="md-empty" aria-live="polite">{t.loading}</p> : error
+    body = renderFallback ? renderFallback(notice, loading) : notice
   } else {
     const facts: [string, ReactNode][] = []
     if (team.venue) facts.push([t.stadium, [team.venue, team.city].filter(Boolean).join(', ') + (team.capacity ? ` · ${t.seats(new Intl.NumberFormat(locale).format(team.capacity))}` : '')])

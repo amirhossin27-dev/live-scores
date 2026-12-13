@@ -70,15 +70,15 @@ export function MatchPlayerProfile(props: PlayerProps) {
   const { player, language, locale, backLabel } = props
   const navigation = useDetailNavigation()!
   const title = copy[language].player
-  const renderFallback = (error?: ReactNode) => <MatchPlayerData {...props} error={error} />
+  const renderFallback = (notice?: ReactNode, pending = false) => <MatchPlayerData {...props} error={notice} pending={pending} />
   return player.profileId
     ? <PlayerProfile id={player.profileId} name={player.name} language={language} locale={locale} backLabel={backLabel} onBack={navigation.back} renderFallback={renderFallback} />
     : <MatchProfilePreview title={title} backLabel={backLabel}>{renderFallback()}</MatchProfilePreview>
 }
 
-function MatchPlayerData({ player, club, match, language, locale, error }: PlayerProps & { error?: ReactNode }) {
+function MatchPlayerData({ player, club, match, language, locale, error, pending }: PlayerProps & { error?: ReactNode; pending: boolean }) {
   const t = copy[language]
-  const { dataset, club: sourceClub, loading } = useOpenFootballBaseClub(match, club)
+  const { dataset, club: sourceClub, loading } = useOpenFootballBaseClub(match, pending ? '' : club)
   const source = sourceClub ? findOpenFootballBasePlayer(sourceClub, player, match.start.slice(0, 10)) : null
   const facts: [string, ReactNode][] = []
   if (player.jersey) facts.push([t.shirt, player.jersey])
@@ -131,17 +131,17 @@ export function MatchTeamProfile(props: MatchTeamProfileProps) {
   const navigation = useDetailNavigation()!
   const teamRef = useMemo(() => profileId ? { id: profileId } : null, [profileId])
   const title = copy[language].team
-  const renderFallback = (error?: ReactNode) => <MatchTeamData {...props} error={error} />
+  const renderFallback = (notice?: ReactNode, pending = false) => <MatchTeamData {...props} error={notice} pending={pending} />
   return teamRef
     ? <TeamProfile team={teamRef} language={language} locale={locale} backLabel={backLabel} onBack={navigation.back} renderFallback={renderFallback} />
     : <MatchProfilePreview title={title} backLabel={backLabel}>{renderFallback()}</MatchProfilePreview>
 }
 
-function MatchTeamData({ team, competition, lineup, match, language, locale, error }: MatchTeamProfileProps & { error?: ReactNode }) {
+function MatchTeamData({ team, competition, lineup, match, language, locale, error, pending }: MatchTeamProfileProps & { error?: ReactNode; pending: boolean }) {
   const navigation = useDetailNavigation()!
   const t = copy[language]
   const name = teamName(team.name, language)
-  const { dataset, club: source, loading } = useOpenFootballBaseClub(match, team.name)
+  const { dataset, club: source, loading } = useOpenFootballBaseClub(match, pending ? '' : team.name)
   const playerBack = t.backToTeam(name)
   const openPlayer = (player: SportsPlayer) => navigation.push({ backLabel: playerBack, content: <MatchPlayerProfile player={player} club={team.name} match={match} language={language} locale={locale} backLabel={playerBack} /> })
   const groups = lineup ? [[t.starters, lineup.starters], [t.bench, lineup.bench]] as const : []

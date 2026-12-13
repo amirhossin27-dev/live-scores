@@ -401,6 +401,68 @@ describe('SportsWidget', () => {
     return { name, jersey, position: null, x: null, y: null, rating: null, profileId: null, subIn: null, subOut: null, captain: false, ...rest }
   }
 
+  it.each(['desktop', 'mobile', 'embedded', 'compact'])('replaces slow match previews with the full timeline in %s mode', async mode => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: mode === 'desktop' && query === '(min-width: 961px)', addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    let finish!: (value: SportsMatchDetails) => void
+    api.loadMatchDetails.mockReturnValue(new Promise(resolve => { finish = resolve }))
+    const header = { competitions: [{ id: '1', competitors: [
+      { team: { id: 'a' }, homeAway: 'home' }, { team: { id: 'b' }, homeAway: 'away' },
+    ] }] }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ header, keyEvents: [
+      { type: { type: 'goal' }, team: { id: 'a' }, participants: [{ athlete: { displayName: 'Preview player' } }] },
+    ] })))
+    vi.useFakeTimers()
+    try {
+      const standalone = mode === 'desktop' || mode === 'mobile'
+      await act(async () => { render(<SportsWidget language="de" now={now} compact={mode === 'compact'} appearanceControls={standalone ? <span /> : undefined} />) })
+      if (!standalone) fireEvent.click(screen.getByRole('button', { name: /Bundesliga$/, expanded: false }))
+      if (mode !== 'desktop') fireEvent.click(screen.getByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' }))
+      await act(() => vi.advanceTimersByTimeAsync(1000))
+      expect(screen.getByText('Preview player')).toBeTruthy()
+      expect(screen.getByText(/ESPN-Vorschau/)).toBeTruthy()
+      await act(async () => finish(details))
+      expect(screen.queryByText('Preview player')).toBeNull()
+      expect(screen.getByText('Waldemar Anton')).toBeTruthy()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('shows match facts while a profile is still loading', async () => {
+    api.loadMatchDetails.mockResolvedValue(details)
+    api.loadPlayerProfile.mockReturnValueOnce(new Promise(() => {}))
+    api.loadTeam.mockReturnValueOnce(new Promise(() => {}))
+    renderWidget()
+    await openLeague(/Bundesliga$/)
+    fireEvent.click(screen.getByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' }))
+    const panel = within(await screen.findByRole('dialog'))
+    fireEvent.click(await panel.findByRole('button', { name: 'Harry Kane' }))
+    expect(panel.getByText('Rückennummer').nextElementSibling?.textContent).toBe('9')
+    expect(panel.getByText('Profil wird geladen …')).toBeTruthy()
+    fireEvent.click(panel.getByRole('button', { name: 'Zurück zum Spiel' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Bayern München' }))
+    expect(panel.getByText('Formation').nextElementSibling?.textContent).toBe('4-2-3-1')
+    expect(panel.getByText('Vereinsdaten werden geladen …')).toBeTruthy()
+  })
+
+  it('keeps the preview and a retry button when the full standings fail', async () => {
+    let fail!: (error: Error) => void
+    api.loadStandings.mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject }))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ standings: { entries: [
+      { team: { displayName: 'Preview club' }, stats: [{ name: 'rank', value: 1 }, { name: 'points', displayValue: '5' }] },
+    ] } })))
+    vi.useFakeTimers()
+    try {
+      await act(async () => { renderWidget() })
+      fireEvent.click(screen.getByRole('button', { name: 'Tabelle: Spanien · LaLiga' }))
+      await act(() => vi.advanceTimersByTimeAsync(1000))
+      expect(screen.getByText(/ESPN-Vorschau/)).toBeTruthy()
+      await act(async () => fail(new Error('offline')))
+      expect(screen.getByText('Preview club')).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy()
+    } finally { vi.useRealTimers() }
+  })
+
   it('previews a live match beside the desktop list and lets the user switch or dismiss it', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(min-width: 961px)', addEventListener: vi.fn(), removeEventListener: vi.fn(),

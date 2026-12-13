@@ -10,6 +10,7 @@ import type { SportsStandings } from './sportsApi'
 import type { SportsCompetition } from './sportsCatalog'
 import { competitionCountry, competitionName } from './sportsCatalog'
 import { useStandings } from './sportsHooks'
+import { useTablePreview } from './sportsPreview'
 import { standingsViews } from './sportsStandings'
 import type { StandingsView } from './sportsStandings'
 import { StandingsBody } from './Standings'
@@ -23,6 +24,7 @@ const copy = {
     bracket: 'Turnierbaum',
     close: 'Übersicht',
     loading: 'Tabelle wird geladen …',
+    preview: 'ESPN-Vorschau · Live-Tabelle wird geladen …',
     down: 'Die Tabelle ist gerade nicht erreichbar.',
     retry: 'Erneut versuchen',
     none: 'Für diesen Wettbewerb gibt es (noch) keine Tabelle und keinen Turnierbaum.',
@@ -34,6 +36,7 @@ const copy = {
     bracket: 'Bracket',
     close: 'Overview',
     loading: 'Loading the table …',
+    preview: 'ESPN preview · Loading live standings …',
     down: 'The table is not reachable right now.',
     retry: 'Try again',
     none: 'This competition has no table and no bracket (yet).',
@@ -64,7 +67,9 @@ export function CompetitionPanel({ competition, language, onClose }: PanelProps)
 }
 function CompetitionContent({ competition, language }: Omit<PanelProps, 'onClose'>) {
   const t = copy[language === 'de' ? 'de' : 'en']
-  const { standings, loading, retry } = useStandings(competition.id, null)
+  const { standings: full, loading, retry } = useStandings(competition.id, null)
+  const preview = useTablePreview(competition.id, loading)
+  const standings = full ?? preview
   const [chosen, setChosen] = useState<StandingsView | null>(null)
   const navigation = useDetailNavigation()!
   const openTeam = (id: string) => navigation.push({ backLabel: t.backToTable, content: <TeamProfile team={{ id }} language={language} locale={localeFor(language)} backLabel={t.backToTable} onBack={navigation.back} /> })
@@ -83,5 +88,10 @@ function CompetitionContent({ competition, language }: Omit<PanelProps, 'onClose
     body = <StandingsBody standings={standings} view={view} language={language} onOpenTeam={football ? openTeam : undefined} />
   }
 
-  return <SportsTabs tabs={views.map((item) => ({ id: item, label: t[item] }))} active={view} label={competitionName(competition, language)} onSelect={setChosen}>{body}</SportsTabs>
+  return <SportsTabs tabs={views.map((item) => ({ id: item, label: t[item] }))} active={view} label={competitionName(competition, language)} onSelect={setChosen}>
+    {!full && preview && view === 'table' && <p className="sp-notice" role="status">
+      {loading ? t.preview : t.down} {!loading && <button type="button" className="sp-text-button" onClick={retry}>{t.retry}</button>}
+    </p>}
+    {body}
+  </SportsTabs>
 }
