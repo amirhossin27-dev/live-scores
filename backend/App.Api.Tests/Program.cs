@@ -437,6 +437,54 @@ await Run("wrong ids and missing or malformed public page records never supply a
     Equal(null, await source.GetPlayerAsync("456", CancellationToken.None));
     Equal(null, await source.GetTeamAsync("22", default));
 });
+const string leaders = """
+    {"league":{"slug":"ger.1"},"season":{"displayName":"2026-27 German Bundesliga"},"stats":[
+      {"name":"goalsLeaders","leaders":[
+        {"value":9.0,"athlete":{"id":"11","displayName":"First","team":{"displayName":"Club","logos":[{"href":"https://a.espncdn.com/club.png"}]}}},
+        {"value":4.0,"athlete":{"id":"12","displayName":"Second"}}]},
+      {"name":"assistsLeaders","leaders":[
+        {"value":8.0,"athlete":{"id":"13","displayName":"Third","statistics":[{"name":"totalGoals","value":0.0},{"name":"goalAssists","value":8.0}]}},
+        {"value":3.0,"athlete":{"id":"11","displayName":"First"}}]}]}
+    """;
+await Run("scorers fall back to both ESPN rankings, merging players and preserving zero and unknown counts", async () =>
+{
+    using var cache = new MemoryCache(new MemoryCacheOptions());
+    var requests = 0;
+    using var http = new HttpClient(new FixtureHandler(uri =>
+    {
+        if (uri.Host == "www.fotmob.com") return null;
+        Equal("/apis/site/v2/sports/soccer/ger.1/statistics", uri.PathAndQuery);
+        requests++;
+        return leaders;
+    }, HttpStatusCode.Unauthorized));
+    var service = new SportsService(http, cache, new FotMobService(http, cache));
+    var result = await service.GetScorersAsync("soccer/ger.1", "2026-27", default);
+    Equal("espn", result?.Source);
+    Equal("2026/2027", result?.Season);
+    Equal(3, result?.Players.Count);
+    var first = result!.Players[0];
+    Equal("espn:11", first.Id);
+    Equal(false, first.HasProfile);
+    Equal(null, first.TeamId);
+    Equal("https://a.espncdn.com/club.png", first.TeamLogo);
+    Equal(12, first.Scorings);
+    Equal(null, result.Players[1].Assists);
+    Equal(null, result.Players[1].Scorings);
+    Equal(0, result.Players[2].Goals);
+    Equal(8, result.Players[2].Scorings);
+    Equal(null, await service.GetScorersAsync("soccer/ger.1", "2025/2026", default));
+    Equal(1, requests);
+});
+await Run("an unrelated league or missing ESPN statistics cannot hide a scorer outage", async () =>
+{
+    foreach (var feed in new[] { leaders.Replace("ger.1", "eng.1"), leaders.Replace("leaders", "other"), "not json" })
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        using var http = new HttpClient(new FixtureHandler(uri => uri.Host == "www.fotmob.com" ? null : feed));
+        var service = new SportsService(http, cache, new FotMobService(http, cache));
+        Equal(null, await service.GetScorersAsync("soccer/ger.1", null, default));
+    }
+});
 await PlayoffTests.Run(Run);
 Environment.ExitCode = failed > 0 ? 1 : 0;
 

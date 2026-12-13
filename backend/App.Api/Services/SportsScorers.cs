@@ -12,10 +12,75 @@ public sealed record SportsScorers(string Competition, string? Season, DateTimeO
 
 public sealed partial class SportsService
 {
-    public Task<SportsScorers?> GetScorersAsync(string competition, string? season, CancellationToken cancellationToken) =>
-        fotMob is not null && FotMobLeagues.TryGetValue(competition, out var leagueId)
-            ? fotMob.GetScorersAsync(competition, leagueId, season, cancellationToken)
-            : Task.FromResult<SportsScorers?>(new SportsScorers(competition, season, DateTimeOffset.UtcNow, "fotmob", false, []));
+    public async Task<SportsScorers?> GetScorersAsync(string competition, string? season, CancellationToken cancellationToken)
+    {
+        var primary = fotMob is not null && FotMobLeagues.TryGetValue(competition, out var leagueId)
+            ? await fotMob.GetScorersAsync(competition, leagueId, season, cancellationToken)
+            : new SportsScorers(competition, season, DateTimeOffset.UtcNow, "fotmob", false, []);
+        if (primary is { Available: true, Players.Count: > 0 }) return primary;
+
+        // ESPN's statistics endpoint can ignore the season parameter. Only use its published season.
+        var current = await cache.GetOrCreateAsync($"sports:espn:scorers:{competition}", async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = LiveCache;
+            return await LoadEspnFeedAsync($"/apis/site/v2/sports/{competition}/statistics",
+                json => ParseEspnScorers(competition, json), cancellationToken);
+        });
+        if (current is null || season is not null && current.Season != SportsSeasons.Normalize(season)) return primary;
+
+        var catalog = transfermarkt is null ? null : await transfermarkt.GetArchiveCatalogAsync(competition, cancellationToken);
+        return current with { Seasons = SportsSeasons.Combine([current.Season], primary?.Seasons ?? [], catalog?.Seasons.Select(item => item.Name) ?? []) };
+    }
+
+    private static SportsScorers? ParseEspnScorers(string competition, string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        if (!root.TryGetProperty("league", out var league) || $"soccer/{Text(league, "slug")}" != competition
+            || !root.TryGetProperty("season", out var seasonInfo)
+            || SportsSeasons.Normalize(SeasonOf(Text(seasonInfo, "displayName"))) is not { } season
+            || !root.TryGetProperty("stats", out var stats) || stats.ValueKind != JsonValueKind.Array) return null;
+
+        var players = new Dictionary<string, SportsScorer>(StringComparer.Ordinal);
+        foreach (var group in stats.EnumerateArray())
+        {
+            var category = Text(group, "name");
+            if (category is not ("goalsLeaders" or "assistsLeaders")
+                || !group.TryGetProperty("leaders", out var leaders) || leaders.ValueKind != JsonValueKind.Array) continue;
+            foreach (var leader in leaders.EnumerateArray())
+            {
+                if (!leader.TryGetProperty("athlete", out var athlete)) continue;
+                var id = Text(athlete, "id");
+                var name = Text(athlete, "displayName");
+                if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name)) continue;
+                players.TryGetValue(id, out var previous);
+                var goals = previous?.Goals;
+                var assists = previous?.Assists;
+                if (athlete.TryGetProperty("statistics", out var values) && values.ValueKind == JsonValueKind.Array)
+                    foreach (var stat in values.EnumerateArray())
+                    {
+                        if (Text(stat, "name") == "totalGoals") goals ??= Count(stat);
+                        if (Text(stat, "name") == "goalAssists") assists ??= Count(stat);
+                    }
+                if (category == "goalsLeaders") goals ??= Count(leader);
+                else assists ??= Count(leader);
+                if (goals is null && assists is null) continue;
+                var team = Side(athlete);
+                // ESPN ids are unrelated to the FotMob ids used by our profile links.
+                var total = (long?)goals + assists;
+                players[id] = new SportsScorer($"espn:{id}", name.Trim(), team?.Name ?? previous?.Team, null,
+                    goals, assists, total <= int.MaxValue ? (int?)total : null, TeamLogo: team?.Logo ?? previous?.TeamLogo, HasProfile: false);
+            }
+        }
+        if (players.Count == 0) return null;
+        return new SportsScorers(competition, season, DateTimeOffset.UtcNow, "espn", true,
+            players.Values.OrderByDescending(row => row.Goals).ThenByDescending(row => row.Assists).ToArray());
+
+        static int? Count(JsonElement item) =>
+            item.TryGetProperty("value", out var node) && node.ValueKind == JsonValueKind.Number
+            && node.TryGetDecimal(out var value) && value is >= 0 and <= int.MaxValue && value == decimal.Truncate(value)
+                ? (int)value : null;
+    }
 }
 
 public sealed partial class FotMobService

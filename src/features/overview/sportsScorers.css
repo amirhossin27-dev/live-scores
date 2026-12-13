@@ -7,7 +7,7 @@
 
 .scorer-status { color: var(--text-strong); }
 .scorer-scroll { overflow-x: auto; margin-top: 12px; }
-.scorer-table { min-width: 320px; }
+.scorer-table { min-width: 290px; }
 .scorer-table th,
 .scorer-table td { padding: 4px 6px; height: 34px; box-sizing: border-box; vertical-align: middle; }
 .scorer-table th[scope='row'] { color: var(--text-strong); text-align: left; font-size: 12px; font-weight: 550; }
@@ -25,6 +25,9 @@
 .scorer-rank-col { width: 32px; }
 .scorer-team-col { width: 40px; }
 .scorer-stat-col { width: 48px; }
+@media (max-width: 360px) {
+  .scorer-stat-col:not(:last-child) { width: 36px; }
+}
 .scorer-table th[scope='row'] { border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .scorer-table tbody tr:last-child th { border-bottom: none; }
 .scorer-table th .scorer-player-link { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: left; }

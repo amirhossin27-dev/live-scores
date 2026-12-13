@@ -1,6 +1,4 @@
 import type { CSSProperties } from 'react'
-import { useState } from 'react'
-import { useScoreLayout } from '../../components/ScoreLayout'
 import type { Language } from '../../types/platform'
 import { FootballIcon } from './FootballIcon'
 import { CountryFlag } from './CountryFlag'
@@ -86,7 +84,6 @@ function shortName(name: string) {
 }
 
 interface PlayerProps {
-  single: boolean
   player: SportsPlayer
   side: 'home' | 'away'
   marks: Marks | undefined
@@ -128,15 +125,15 @@ function PlayerMarks({ marks, t }: { marks: Marks | undefined; t: Copy }) {
   )
 }
 
-function PitchPlayer({ player, single, side, marks, t, locale, language, onOpen, onOpenCountry }: PlayerProps) {
+function PitchPlayer({ player, side, marks, t, locale, language, onOpen, onOpenCountry }: PlayerProps) {
   // Home always attacks down from the upper half; rotate the away side around the centre of the pitch.
   const x = player.x ?? 0.5
   const y = player.y ?? 0.5
-  const top = single ? 100 - y * 100 : side === 'home' ? y * 50 : 100 - y * 50
+  const top = side === 'home' ? y * 50 : 100 - y * 50
   const style = {
-    left: `clamp(var(--lp-player-edge, 38px), ${(side === 'home' && !single ? x : 1 - x) * 100}%, calc(100% - var(--lp-player-edge, 38px)))`,
+    left: `clamp(var(--lp-player-edge, 38px), ${(side === 'home' ? x : 1 - x) * 100}%, calc(100% - var(--lp-player-edge, 38px)))`,
     // Every player has the same fixed info row, including empty flag, event and rating slots.
-    top: `clamp(38px, ${top}%, calc(100% - ${single ? 36 : 24}px))`,
+    top: `clamp(38px, ${top}%, calc(100% - 24px))`,
   } as CSSProperties
   const details = [
     player.captain ? t.captain : null,
@@ -240,22 +237,14 @@ export function LineupPitch({ lineups, events, homeName, awayName, language, loc
   const t = copy[language === 'de' ? 'de' : 'en']
   const home = lineups.find((lineup) => lineup.side === 'home')
   const away = lineups.find((lineup) => lineup.side === 'away')
-  const standalone = useScoreLayout() !== 'embedded'
-  const [choice, setChoice] = useState<'home' | 'away' | 'both'>('home')
-  const view = !standalone ? 'both' : !home ? 'away' : !away ? 'home' : choice
   const coachCards = events.filter((event) => isCoachDismissal(event, lineups))
   if (!home && !away && coachCards.length === 0) return <p className="md-empty">{t.noLineups}</p>
   const marks = marksFor(events.filter((event) => !event.isCoach && !coachCards.includes(event)))
   const markOf = (side: 'home' | 'away', player: SportsPlayer) => marks.get(`${side}|${plain(player.name)}`)
 
   return (
-    <div className={`lp${view !== 'both' ? ' lp-single' : ''}`} data-view={view}>
+    <div className="lp">
       {home || away ? <>
-      {standalone && home && away && <div className="lp-switch" role="group" aria-label={t.pitch}>
-        <button type="button" aria-pressed={view === 'home'} onClick={() => setChoice('home')}>{homeName}</button>
-        <button type="button" aria-pressed={view === 'away'} onClick={() => setChoice('away')}>{awayName}</button>
-        <button type="button" aria-pressed={view === 'both'} onClick={() => setChoice('both')}>{language === 'de' ? 'Beide' : 'Both'}</button>
-      </div>}
       <div className="lp-teams"><span className="lp-team is-home" title={homeName}><span>{homeName}</span>{home?.formation && <b>{home.formation}</b>}</span><span className="lp-team is-away" title={awayName}><span>{awayName}</span>{away?.formation && <b>{away.formation}</b>}</span></div>
       <div className="lp-pitch-viewport" role="region" aria-label={t.pitch} tabIndex={0}>
        <div className="lp-pitch">
@@ -268,8 +257,8 @@ export function LineupPitch({ lineups, events, homeName, awayName, language, loc
           <rect x="13.85" y="87.5" width="40.3" height="16.5" />
           <rect x="24.85" y="98.5" width="18.3" height="5.5" />
         </svg>
-        {[home, away].map(team => team && (view === 'both' || team.side === view) && team.starters.map(player =>
-          <PitchPlayer key={`${team.side}-${player.jersey}-${player.name}`} single={view !== 'both'} player={player} side={team.side} marks={markOf(team.side, player)} t={t} locale={locale} language={language} onOpen={onOpenPlayer} onOpenCountry={onOpenCountry} />
+        {[home, away].map(team => team?.starters.map(player =>
+          <PitchPlayer key={`${team.side}-${player.jersey}-${player.name}`} player={player} side={team.side} marks={markOf(team.side, player)} t={t} locale={locale} language={language} onOpen={onOpenPlayer} onOpenCountry={onOpenCountry} />
         ))}
        </div>
       </div>

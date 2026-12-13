@@ -30,6 +30,18 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
 describe('top scorer table', () => {
+  it('labels limited ESPN rankings and keeps them sortable without linking unrelated profiles', async () => {
+    fetchJson.mockResolvedValue({ ...response, source: 'espn', players: players.map((player) => ({
+      ...player, id: 'espn:' + player.id, teamId: null, hasProfile: false,
+    })) })
+    render(<TopScorers {...props} />)
+    await tick()
+    expect(screen.getByText(/laut ESPN/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Goal Leader' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Assists absteigend sortieren' }))
+    expect(names()[0]).toBe('Assist Leader')
+  })
+
   it('shows the 1990 archive without opening unrelated numeric player or team profiles', async () => {
     fetchJson.mockResolvedValue({ ...response, season: '1990/1991', source: 'transfermarkt', seasons: ['2026/2027', '1990/1991', '1989/1990'],
       players: [{ id: 'transfermarkt:117598', name: 'Historical Player', team: 'Real Madrid', teamId: null, teamLogo: 'https://img.a.transfermarkt.technology/wappen/small/418.png', goals: 19, assists: 6, scorings: 25, hasProfile: false }] })

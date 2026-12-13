@@ -20,6 +20,7 @@ const copy = {
     failed: 'Die Scorer-Daten sind gerade nicht erreichbar.', stale: 'Aktualisierung fehlgeschlagen. Angezeigt wird der letzte erfolgreiche Abruf.',
     retry: 'Erneut versuchen', unknown: 'Keine Angabe', more: 'Weitere Spieler anzeigen',
     retrieved: 'Abgerufen', season: 'Saison',
+    limited: 'Die vollständige Liste ist gerade nicht verfügbar. Angezeigt werden die besten Torschützen und Vorlagengeber laut ESPN.',
     sort: (label: string, ascending: boolean) => `${label} ${ascending ? 'aufsteigend' : 'absteigend'} sortieren`,
   },
   en: {
@@ -30,6 +31,7 @@ const copy = {
     failed: 'Scorer data is not reachable right now.', stale: 'Refresh failed. Showing the last successful response.',
     retry: 'Try again', unknown: 'Not reported', more: 'Show more players',
     retrieved: 'Retrieved', season: 'Season',
+    limited: 'The full list is currently unavailable. Showing ESPN’s goals and assists leaders.',
     sort: (label: string, ascending: boolean) => `Sort ${label.toLowerCase()} ${ascending ? 'ascending' : 'descending'}`,
   },
 }
@@ -82,6 +84,7 @@ function ScorerTable({ competition, season, language }: Props) {
       {data && (!data.available || players.length === 0) && <p className="md-empty">{data.available ? t.empty : t.unavailable}</p>}
       {data?.available && players.length > 0 && (
         <>
+          {data.source === 'espn' && <p className="scorer-status">{t.limited}</p>}
           <div className="scorer-scroll" role="region" aria-label={t.title} tabIndex={0}>
             <table className="st-table scorer-table" aria-label={t.title}>
               <colgroup><col className="scorer-rank-col" /><col /><col className="scorer-team-col" />{metrics.map((item) => <col key={item} className="scorer-stat-col" />)}</colgroup>

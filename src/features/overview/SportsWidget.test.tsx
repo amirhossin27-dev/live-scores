@@ -432,7 +432,7 @@ describe('SportsWidget', () => {
     expect(await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' })).toBeTruthy()
   })
 
-  it('opens phone details only on tap and can switch between single and combined lineups', async () => {
+  it('opens phone details on tap and shows both lineups without a team selector', async () => {
     api.loadMatchDetails.mockResolvedValue(details)
     render(<SportsWidget language="de" now={now} appearanceControls={<span />} />)
     const game = await screen.findByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' })
@@ -444,9 +444,11 @@ describe('SportsWidget', () => {
     expect(panel.queryByRole('tab', { name: 'Übersicht' })).toBeNull()
     expect(panel.getByText("12'")).toBeTruthy()
     fireEvent.click(panel.getByRole('tab', { name: 'Aufstellung' }))
-    expect(panel.queryByText('Kobel')).toBeNull()
-    fireEvent.click(panel.getByRole('button', { name: 'Beide' }))
+    expect(panel.queryByRole('button', { name: 'Beide' })).toBeNull()
+    expect(panel.getByText('Neuer')).toBeTruthy()
     expect(panel.getByText('Kobel')).toBeTruthy()
+    expect(panel.getByText('Sven Ulreich')).toBeTruthy()
+    expect(panel.getByText('Karim Adeyemi')).toBeTruthy()
   })
 
   it.each(['missing IDs', 'profile requests return 502'])('opens team and player match data when %s', async (failure) => {

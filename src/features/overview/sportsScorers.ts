@@ -19,7 +19,7 @@ export interface SportsScorers {
   competition: string
   season: string | null
   updatedAt: string
-  source: 'fotmob' | 'transfermarkt'
+  source: 'fotmob' | 'transfermarkt' | 'espn'
   available: boolean
   seasons?: string[]
   players: SportsScorer[]
