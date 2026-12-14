@@ -80,6 +80,7 @@ interface Summary {
 function eventKind(type: string): SportsEventKind | null {
   if (type.includes('own-goal')) return 'own-goal'
   if (type.startsWith('penalty') && type.includes('scored')) return 'penalty'
+  if (type.startsWith('penalty') && (type.endsWith('-missed') || type.endsWith('-saved'))) return 'missed-penalty'
   if (type.startsWith('goal')) return 'goal'
   if (type.includes('yellow-red')) return 'yellow-red'
   if (type.includes('red-card')) return 'red'

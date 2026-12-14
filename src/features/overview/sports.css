@@ -761,7 +761,8 @@
   line-height: 1;
 }
 
-.md-icon.is-penalty::after {
+.md-icon.is-penalty::after,
+.md-icon.is-missed-penalty::after {
   content: 'P';
   position: absolute;
   right: -5px;
@@ -883,10 +884,16 @@
   stroke: var(--bg);
 }
 
+.md-icon.is-missed-penalty::after {
+  color: #dc2626;
+}
+
+.md-icon.is-missed-penalty .football-icon-ball,
 .football-icon.is-own-goal .football-icon-ball {
   fill: #dc2626;
 }
 
+.md-icon.is-missed-penalty .football-icon-pattern,
 .football-icon.is-own-goal .football-icon-pattern {
   fill: #ffffff;
   stroke: #ffffff;
@@ -1238,12 +1245,6 @@ button.lp-bench-row:hover {
   font-size: 11px;
 }
 
-.pp-date {
-  color: var(--text-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
 .pp-did {
   display: flex;
   align-items: center;
@@ -1260,13 +1261,6 @@ button.lp-bench-row:hover {
 .pp-did .pp-assist {
   color: var(--accent-strong);
   font-weight: 800;
-}
-
-.pp-injuries h4 {
-  margin: 0 0 6px;
-  color: var(--text-muted);
-  font-size: 11px;
-  text-transform: uppercase;
 }
 
 .pp-note {
@@ -1347,15 +1341,6 @@ button.lp-bench-row:hover {
   font-weight: 600;
 }
 
-.pp-sum {
-  margin: 8px 0 0;
-  color: var(--text-strong);
-  font-size: 13px;
-  font-weight: 700;
-  text-align: right;
-}
-
-/* club names of a move may wrap: both clubs have to stay readable */
 /* Compact live-score widget; names keep one line and the list scrolls. */
 .start-sports {
   padding: 12px 14px;
@@ -2344,15 +2329,6 @@ button.pp-club:focus-visible strong {
 .pp-table col.is-ppg { width: 56px; }
 .pp-table col.is-days { width: 52px; }
 
-.pp-table td.pp-date {
-  line-height: 1.25;
-}
-
-.pp-table td.pp-date small {
-  display: block;
-  font-size: 11px;
-}
-
 .pp-table tr.is-active .pp-club-text strong {
   color: var(--accent-strong);
 }
@@ -2417,115 +2393,14 @@ button.pp-club:focus-visible strong {
   min-width: 0;
 }
 
-/* Transfers of a player: date, from (muted) and to (strong) with their crests, fee and market value */
-.pp-moves {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pp-moves li {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 2px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
-  font-size: 13px;
-}
-
-.pp-route {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.pp-hop {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.pp-hop span,
-.pp-hop strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pp-hop.is-from {
-  padding-left: 18px;
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-.pp-hop.is-from .pp-crest {
-  width: 16px;
-  height: 16px;
-}
-
-.pp-hop.is-to strong {
-  color: var(--text-strong);
-  font-weight: 700;
-}
-
-.pp-hop i {
-  flex: none;
-  width: 12px;
-  color: var(--text-muted);
-  font-style: normal;
-  text-align: center;
-}
-
-.pp-price {
-  display: grid;
-  justify-items: end;
-  gap: 2px;
-  text-align: right;
-}
-
-.pp-price small {
-  color: var(--text-muted);
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-/* Injuries: the figures, then one section per season */
+/* Compact injury list */
 .pp-injuries {
   display: grid;
   gap: 10px;
 }
 
-.pp-injuries h4 {
-  margin: 0;
-}
-
 .pp-injuries .pp-note {
   margin: 0;
-}
-
-.pp-injury-name {
-  display: grid;
-  min-width: 0;
-}
-
-.pp-injury-name strong {
-  overflow: hidden;
-  color: var(--text-strong);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pp-injury-name small {
-  color: var(--text-muted);
-  font-size: 11px;
-}
-
-.pp-injury-table tr.is-open .pp-injury-name strong {
-  color: #dc2626;
 }
 
 /* Titles of a person: as coach and as player, each with the team */
@@ -2589,14 +2464,6 @@ button.pp-club:focus-visible strong {
   .pp-table col.is-events { width: 34px; }
   .pp-table col.is-minutes { width: 38px; }
 
-  .pp-moves li {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 4px 10px;
-  }
-
-  .pp-moves .pp-date {
-    grid-column: 1 / -1;
-  }
 }
 
 /* Settings: the order of the chosen competitions (drag a line, or the arrows) */
@@ -2731,23 +2598,6 @@ button.pp-club:focus-visible strong {
 .tp-match-link:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-/* the season figures of a profile: season and competition to choose */
-.pp-season-pick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-
-.pp-season-pick select {
-  width: auto;
-  max-width: 100%;
-  padding: 4px 8px;
-  border-radius: 7px;
-  font-size: 12px;
-  font-weight: 700;
 }
 
 .pp-season-note {

@@ -135,7 +135,7 @@ describe('LineupPitch match marks', () => {
     { cards: ['yellow', 'red'], label: 'Rote Karte', className: 'is-red' },
     { cards: ['yellow'], label: 'Gelbe Karte', className: '' },
   ])('groups goals, rating and $label above the shirt and preserves explicit dismissal semantics', ({ cards, label, className }) => {
-    const events = [event('goal'), event('penalty'), event('own-goal'), ...cards.map((kind) => event(kind))]
+    const events = [event('goal'), event('penalty'), event('missed-penalty'), event('own-goal'), ...cards.map((kind) => event(kind))]
     render(<LineupPitch lineups={lineups()} events={events} homeName="Heim" awayName="Gast" language="de" locale="de-DE" onOpenPlayer={vi.fn()} />)
     const starter = screen.getByRole('button', { name: new RegExp(`Max Beispiel.*2 Tore, ${label}`) }).closest('.lp-player') as HTMLElement
     const status = starter.querySelector('.lp-status') as HTMLElement

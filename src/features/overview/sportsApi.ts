@@ -33,7 +33,7 @@ export interface SportsStat {
   away: string
 }
 
-export type SportsEventKind = 'goal' | 'penalty' | 'own-goal' | 'yellow' | 'yellow-red' | 'red' | 'substitution'
+export type SportsEventKind = 'goal' | 'penalty' | 'missed-penalty' | 'own-goal' | 'yellow' | 'yellow-red' | 'red' | 'substitution'
 
 /** A moment of a football match: `player` scores, is booked or comes on; `other` is the assist or the player going off. */
 export interface SportsEvent {

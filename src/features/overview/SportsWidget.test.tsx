@@ -666,6 +666,22 @@ describe('SportsWidget', () => {
     expect(card.closest('.lp-bench')?.querySelector('h4')?.textContent).toBe('Borussia Dortmund')
   })
 
+  it('distinguishes missed penalties from scored penalties and links the taker without an assist', async () => {
+    api.loadMatchDetails.mockResolvedValue({ ...details, events: [
+      { kind: 'penalty', minute: "54'", side: 'home', player: 'Harry Kane', other: null },
+      { kind: 'missed-penalty', minute: "84'", side: 'away', player: 'Emre Can', other: 'Keeper' },
+    ] })
+    renderWidget()
+    await openLeague(/Bundesliga$/)
+    fireEvent.click(await screen.findByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' }))
+    const missed = await screen.findByRole('img', { name: 'Elfmeter verschossen' })
+    expect(missed.querySelector('svg.football-icon')).toBeTruthy()
+    expect(missed.classList.contains('is-missed-penalty')).toBe(true)
+    expect(missed.closest('.md-moment.is-away')?.textContent).toBe("84'Emre Can")
+    expect(screen.getByRole('button', { name: 'Emre Can' }).title).toBe('Profil von Emre Can')
+    expect(screen.getByRole('img', { name: 'Elfmeter' }).classList.contains('is-penalty')).toBe(true)
+  })
+
   it('opens the statistics, timeline and line-ups of a match when its line is tapped', async () => {
     api.loadMatchDetails.mockResolvedValue(details)
     api.loadPlayerMatches.mockResolvedValue(profile.recentMatches)
@@ -740,10 +756,12 @@ describe('SportsWidget', () => {
     fireEvent.error(stats.getByRole('img', { name: 'Harry Kane' }))
     expect(panel.querySelector('.pp-portrait svg')).toBeTruthy()
     expect(stats.getByText('FC Bayern München · Stürmer')).toBeTruthy()
-    expect(stats.getByText('Keine aktuelle Verletzung bekannt.')).toBeTruthy()
+    expect(panel.querySelector('details.pp-bio[open]')).toBeNull()
+    fireEvent.click(stats.getByText('Steckbrief'))
+    expect(stats.getByText('188 cm')).toBeTruthy()
     // the recent matches as a table: opponent with crest (opens the team), the result seen from the player's team, minutes, rating
     const recent = stats.getAllByRole('row')
-    expect(recent[0].textContent).toBe('DatumGegnerTore, Vorlagen, KartenErgebnisMin.Note')
+    expect(recent[0].textContent).toBe('GegnerTore, Vorlagen, KartenErgebnisMin.Note')
     // the whole row opens the match: the opponent is no team link here
     expect(within(recent[1]).queryByRole('button', { name: /^VfB Stuttgart/ })).toBeNull()
     expect(within(recent[1]).getByText('VfB Stuttgart')).toBeTruthy()
@@ -757,35 +775,35 @@ describe('SportsWidget', () => {
     expect(recent[2].textContent).toContain('Bank')
     // the transfers with the crests of both clubs and the fees from Transfermarkt
     fireEvent.click(stats.getByRole('tab', { name: 'Transfers' }))
-    const move = stats.getByRole('row', { name: /Tottenham Bayern München/ })
+    const move = panel.querySelector('.pp-transfer-line') as HTMLElement
     expect(within(move).getByText('Bayern München')).toBeTruthy()
     expect([...move.querySelectorAll('img.pp-crest')].map((image) => image.getAttribute('src'))).toEqual([
       'https://img.a.transfermarkt.technology/wappen/smallquad/148.png',
       'https://img.a.transfermarkt.technology/wappen/smallquad/27.png',
     ])
-    expect(within(move).getByText('95,00 Mio. €')).toBeTruthy()
-    expect(within(move).getByText('90,00 Mio. €')).toBeTruthy()
+    expect(within(move).getByText('95 Mio. €')).toBeTruthy()
+    expect(move.textContent).toBe('Tottenham›Bayern München95 Mio. €')
+    expect(panel.querySelector('.pp-transfer-history details')).toBeNull()
+    expect(panel.querySelector('.pp-transfer-history')?.textContent).not.toContain('90')
     expect(stats.getByText('Leihende')).toBeTruthy()
-    expect(stats.getByText('Transfererlöse gesamt:').closest('tr')?.textContent).toContain('95,00 Mio. €')
-    expect(stats.queryByText('Ablösesummen: Transfermarkt')).toBeNull()
-    // the injuries from Transfermarkt by season, a running one in red without an end
+    expect(stats.queryByText('Transfererlöse gesamt:')).toBeNull()
+
     fireEvent.click(stats.getByRole('tab', { name: 'Verletzungen' }))
-    expect(stats.queryByText('Verletzungshistorie: Transfermarkt')).toBeNull()
-    const figures = [...document.querySelectorAll('.pp-injuries li')].map((item) => item.textContent)
-    expect(figures).toEqual(['3Verletzungen', '37Tage', '7Verpasste Spiele'])
-    const lines = stats.getAllByRole('row').map((row) => row.textContent?.replace(/\s/g, ' '))
+    expect(stats.getByText('Keine aktuelle Verletzung bekannt.')).toBeTruthy()
+    const figures = [...panel.querySelectorAll('.pp-injuries dd')].map((item) => item.textContent)
+    expect(figures).toEqual(['3', '37', '7'])
+    const lines = [...panel.querySelectorAll('.pp-injuries li')].map((row) => row.textContent)
     expect(lines).toEqual([
-      'VerletzungTageSpiele',
-      '25/262 Verletzungen · 17 Tage',
-      'Muskelfaserriss02.11.25 – offen122',
-      'Fieber01.09.25 – 05.09.2551',
-      '23/241 Verletzung · 20 Tage',
-      'Knöchelverletzung01.03.24 – 20.03.24204',
+      'Muskelfaserriss02.11.25 – offen12 Tage2 Spiele',
+      'Fieber01.09.25 – 05.09.255 Tage1 Spiel',
+      'Knöchelverletzung01.03.24 – 20.03.2420 Tage4 Spiele',
     ])
-    expect(stats.getByText('Muskelfaserriss').closest('tr')?.className).toBe('is-open')
-    // the titles with the team
+    expect(stats.getByText('Muskelfaserriss').closest('li')?.className).toBe('is-open')
     fireEvent.click(stats.getByRole('tab', { name: 'Titel' }))
-    expect(within(panel.querySelector('.pp-titles') as HTMLElement).getByText('Bundesliga').closest('li')?.textContent).toBe('BundesligaBayern München2×2025/20262024/2025')
+    const titles = within(panel.querySelector('.pp-titles') as HTMLElement)
+    expect(titles.getByText('Bundesliga').closest('li')?.textContent).toBe('BundesligaBayern München2×2025/2026')
+    fireEvent.click(titles.getByRole('button', { expanded: false }))
+    expect(titles.getByText('2024/2025')).toBeTruthy()
     fireEvent.click(stats.getByRole('button', { name: 'Zurück zum Spiel' }))
     expect(stats.getByRole('tab', { name: 'Aufstellung' }).getAttribute('aria-selected')).toBe('true')
 
@@ -1646,7 +1664,10 @@ describe('SportsWidget team pages', () => {
 
     fireEvent.click(panel.getByRole('tab', { name: 'Titel' }))
     expect(panel.getAllByRole('heading', { level: 4 }).map((heading) => heading.textContent)).toEqual(['Als Trainer', 'Als Spieler'])
+    expect(panel.queryByText('Zweiter: 2012/2013')).toBeNull()
+    fireEvent.click(panel.getByRole('button', { name: 'Premier League · Weitere Saisons' }))
     expect(panel.getByText('Zweiter: 2012/2013')).toBeTruthy()
+    fireEvent.click(panel.getByRole('button', { name: 'Premier League · Weitere Saisons' }))
 
     // a club of the profile opens its team page
     api.loadTeam.mockResolvedValueOnce({ ...bayern, id: '8456', name: 'Manchester City' })

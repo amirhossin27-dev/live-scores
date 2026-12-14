@@ -41,6 +41,17 @@ it('previews a slow game, isolates match IDs and cancels in-flight reads', async
   expect(fetcher.mock.calls[1][1].signal.aborted).toBe(true)
 })
 
+it('shows misses and saves as missed penalties in the preview, excluding shootouts and awards', () => {
+  const kick = (type: string, shootout = false) => ({
+    type: { type }, shootout, team: { id: '1' }, clock: { displayValue: "84'" }, participants: [{ athlete: { displayName: 'Harry Kane' } }],
+  })
+  const data = parseSummary({ header, keyEvents: [
+    kick('penalty---scored'), kick('penalty---missed'), kick('penalty---saved'), kick('penalty---saved', true), kick('penalty-awarded'),
+  ] })
+  expect(data?.events.map(event => event.kind)).toEqual(['penalty', 'missed-penalty', 'missed-penalty'])
+  expect(data?.events[1]).toMatchObject({ side: 'home', minute: "84'", player: 'Harry Kane' })
+})
+
 it('keeps shootouts and unrelated teams out of the timeline and aligns statistics by team', () => {
   const card = { type: { type: 'yellow-card' }, team: { id: '2' }, participants: [{ athlete: { displayName: 'Player' } }] }
   const stat = (id: string, displayValue: string) => ({ team: { id }, statistics: [{ name: 'totalShots', displayValue }] })

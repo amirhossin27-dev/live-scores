@@ -58,6 +58,7 @@ const copy = {
     profile: (name: string) => `Profil von ${name}`,
     goal: 'Tor',
     penalty: 'Elfmeter',
+    missedPenalty: 'Elfmeter verschossen',
     ownGoal: 'Eigentor',
     yellow: 'Gelbe Karte',
     yellowRed: 'Gelb-Rote Karte',
@@ -109,6 +110,7 @@ const copy = {
     profile: (name: string) => `Profile of ${name}`,
     goal: 'Goal',
     penalty: 'Penalty',
+    missedPenalty: 'Missed penalty',
     ownGoal: 'Own goal',
     yellow: 'Yellow card',
     yellowRed: 'Second yellow card',
@@ -212,8 +214,8 @@ function Crest({ side }: { side: SportsSide }) {
 }
 
 function EventIcon({ event, t }: { event: SportsEvent; t: Copy }) {
-  const label = { goal: t.goal, penalty: t.penalty, 'own-goal': t.ownGoal, yellow: t.yellow, 'yellow-red': t.yellowRed, red: t.red, substitution: t.substitution }[event.kind]
-  if (event.kind === 'goal' || event.kind === 'penalty' || event.kind === 'own-goal') {
+  const label = { goal: t.goal, penalty: t.penalty, 'missed-penalty': t.missedPenalty, 'own-goal': t.ownGoal, yellow: t.yellow, 'yellow-red': t.yellowRed, red: t.red, substitution: t.substitution }[event.kind]
+  if (event.kind === 'goal' || event.kind === 'penalty' || event.kind === 'missed-penalty' || event.kind === 'own-goal') {
     return <span className={`md-icon is-${event.kind}`} role="img" aria-label={label} title={label}><FootballIcon size={18} variant={event.kind === 'own-goal' ? 'own-goal' : 'goal'} /></span>
   }
   if (event.kind === 'substitution') return <span className="md-icon is-substitution" role="img" aria-label={label} title={label}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 10a7 7 0 0 1 12-4l2 2m0-5v5h-5" stroke="var(--success)" /><path d="M19 14a7 7 0 0 1-12 4l-2-2m0 5v-5h5" stroke="#ef4444" /></svg></span>

@@ -28,9 +28,9 @@ public sealed record SportsScores(string Date, IReadOnlyList<SportsCompetitionSc
 public sealed record SportsStat(string Key, string Label, string Home, string Away);
 
 /// <summary>
-/// A moment of a football match. <c>Kind</c> is <c>goal</c>, <c>penalty</c>, <c>own-goal</c>, <c>yellow</c>, <c>yellow-red</c> (second
+/// A moment of a football match. <c>Kind</c> is <c>goal</c>, <c>penalty</c>, <c>missed-penalty</c> (including saves), <c>own-goal</c>, <c>yellow</c>, <c>yellow-red</c> (second
 /// yellow), <c>red</c> or <c>substitution</c>;
-/// <c>Player</c> is the scorer, the booked player or the player coming on, <c>Other</c> the assist or the player going off.
+/// <c>Player</c> is the scorer, penalty taker, booked player or player coming on, <c>Other</c> the assist or the player going off.
 /// </summary>
 public sealed record SportsEvent(string Kind, string Minute, string Side, string? Player, string? Other, bool IsCoach = false);
 
@@ -419,6 +419,8 @@ public sealed partial class SportsService(HttpClient http, IMemoryCache cache, F
             {
                 _ when type.Contains("own-goal", StringComparison.Ordinal) => "own-goal",
                 _ when type.StartsWith("penalty", StringComparison.Ordinal) && type.Contains("scored", StringComparison.Ordinal) => "penalty",
+                _ when type.StartsWith("penalty", StringComparison.Ordinal) &&
+                    (type.EndsWith("-missed", StringComparison.Ordinal) || type.EndsWith("-saved", StringComparison.Ordinal)) => "missed-penalty",
                 _ when type.StartsWith("goal", StringComparison.Ordinal) => "goal",
                 _ when type.Contains("yellow-red", StringComparison.Ordinal) => "yellow-red",
                 _ when type.Contains("red-card", StringComparison.Ordinal) => "red",
@@ -426,7 +428,7 @@ public sealed partial class SportsService(HttpClient http, IMemoryCache cache, F
                 _ when type == "substitution" => "substitution",
                 _ => null,
             };
-            // goals of a penalty shoot-out are not part of the match's moments
+            // Kicks in a penalty shoot-out are not part of the match's moments.
             if (kind is null || item.TryGetProperty("shootout", out var shootout) && shootout.ValueKind == JsonValueKind.True) continue;
             if (!item.TryGetProperty("team", out var team) || team.ValueKind != JsonValueKind.Object) continue;
 

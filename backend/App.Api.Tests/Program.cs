@@ -120,6 +120,27 @@ await Run("a live table uses the alternate ESPN standings and scoreboard when th
     Equal(3, requests.Count(uri => uri.Host == "site.web.api.espn.com"));
 });
 
+await Run("match timeline keeps saved and missed penalties separate from goals and excludes shootouts", () =>
+{
+    var match = SportsService.ParseSummary("soccer/fifa.world", """
+        {"header":{"competitions":[{"id":"1","date":"2022-12-10T19:00:00Z","competitors":[
+            {"homeAway":"home","team":{"id":"1","displayName":"Home"}},
+            {"homeAway":"away","team":{"id":"2","displayName":"Away"}}]}]},
+         "keyEvents":[
+            {"type":{"type":"penalty---scored"},"team":{"id":"1"},"clock":{"displayValue":"54'"}},
+            {"type":{"type":"penalty---saved"},"team":{"id":"2"},"clock":{"displayValue":"70'"}},
+            {"type":{"type":"penalty---missed"},"team":{"id":"1"},"clock":{"displayValue":"84'"},"participants":[{"athlete":{"displayName":"Harry Kane"}}]},
+            {"type":{"type":"penalty---missed"},"team":{"id":"2"},"shootout":true}]}
+        """);
+    var events = match!.Events;
+    Equal(3, events.Count);
+    Equal("penalty", events[0].Kind);
+    Equal("missed-penalty", events[1].Kind);
+    Equal("away", events[1].Side);
+    Equal(new SportsEvent("missed-penalty", "84'", "home", "Harry Kane", null), events[2]);
+    return Task.CompletedTask;
+});
+
 await Run("match details merge coach dismissals from both sources in match order", async () =>
 {
     using var cache = new MemoryCache(new MemoryCacheOptions());

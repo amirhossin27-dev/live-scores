@@ -61,7 +61,7 @@ interface Marks {
 function marksFor(events: SportsEvent[]) {
   const marks = new Map<string, Marks>()
   for (const event of events) {
-    if (!event.player || event.kind === 'substitution' || event.kind === 'own-goal') continue
+    if (!event.player || event.kind === 'substitution' || event.kind === 'own-goal' || event.kind === 'missed-penalty') continue
     const key = `${event.side}|${plain(event.player)}`
     const mark = marks.get(key) ?? { goals: 0, yellow: false, yellowRed: false, red: false }
     if (event.kind === 'goal' || event.kind === 'penalty') mark.goals += 1
