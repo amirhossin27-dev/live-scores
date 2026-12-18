@@ -1,3 +1,4 @@
+import type { SportsCompetitionScores } from '../../shared/scoreboard'
 import { serveScores } from './scores'
 import type { WorkerStatus } from './watcher'
 
@@ -33,13 +34,13 @@ async function readEndpoint(request: Request): Promise<string> {
   return endpoint
 }
 
-export async function route(request: Request, watcher: WatcherApi): Promise<Response> {
+export async function route(request: Request, watcher: WatcherApi, darts?: (day: string) => Promise<SportsCompetitionScores>): Promise<Response> {
   const headers = cors(request)
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers })
   const { pathname } = new URL(request.url)
   try {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
-    if (pathname === '/api/sports/scores' && request.method === 'GET') return await serveScores(new URL(request.url), headers)
+    if (pathname === '/api/sports/scores' && request.method === 'GET') return await serveScores(new URL(request.url), headers, darts)
     if (pathname === '/subscription' && request.method === 'PUT') {
       const result = await watcher.register(await readJson(request))
       return 'error' in result ? json({ error: result.error }, 400) : json({ ok: true })

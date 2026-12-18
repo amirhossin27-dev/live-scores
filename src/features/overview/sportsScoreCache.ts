@@ -13,11 +13,17 @@ function validSide(value: unknown): value is SportsSide | null {
     && nullableText(value.logo) && nullableText(value.score) && (value.winner === null || typeof value.winner === 'boolean')
     && [value.redCards, value.yellowRedCards].every(n => n == null || typeof n === 'number' && Number.isFinite(n) && n >= 0)
 }
+function validDarts(value: unknown) {
+  return value == null || record(value) && (value.updated == null || typeof value.updated === 'string') && typeof value.round === 'number' && Number.isInteger(value.round)
+    && value.round >= 1 && value.round <= 7 && Array.isArray(value.flags) && value.flags.length === 2 && value.flags.every(nullableText)
+    && Array.isArray(value.legs) && value.legs.length <= 13 && value.legs.every(pair =>
+      Array.isArray(pair) && pair.length === 2 && pair.every(n => Number.isInteger(n) && n >= 0 && n <= 6))
+}
 function validMatch(value: unknown): value is SportsMatch {
   return record(value) && typeof value.id === 'string' && typeof value.start === 'string' && Number.isFinite(Date.parse(value.start))
     && typeof value.status === 'string' && ['scheduled', 'live', 'finished', 'postponed', 'canceled'].includes(value.status)
     && typeof value.statusText === 'string' && nullableText(value.title) && nullableText(value.detail)
-    && validSide(value.home) && validSide(value.away)
+    && validSide(value.home) && validSide(value.away) && validDarts(value.darts)
 }
 function validCompetition(value: unknown): value is SportsCompetitionScores {
   return record(value) && typeof value.id === 'string' && /^[a-z]+\/[a-z0-9._-]+$/.test(value.id)

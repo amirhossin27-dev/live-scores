@@ -1,3 +1,5 @@
+import { pdcId } from '../../shared/scoreboard'
+import { edition, pdcDay } from './pdc'
 import { parseBoard } from './scoreboard'
 import type { SportsCompetitionScores, SportsScores } from '../../shared/scoreboard'
 
@@ -19,11 +21,11 @@ async function loadLeague(id: string, date: string, signal: AbortSignal) {
   return parseBoard(id, await response.json<Parameters<typeof parseBoard>[1]>())
 }
 
-export async function serveScores(url: URL, cors: Record<string, string>): Promise<Response> {
+export async function serveScores(url: URL, cors: Record<string, string>, darts?: (day: string) => Promise<SportsCompetitionScores>): Promise<Response> {
   const date = url.searchParams.get('date') ?? ''
   const ids = [...new Set((url.searchParams.get('competitions') ?? '').split(','))].sort()
   const headers = { ...cors, 'Cache-Control': 'no-store' }
-  if (!validDate(date) || ids.length > 40 || !ids.every(id => competitionId.test(id))) {
+  if (!validDate(date) || ids.length > 40 || !ids.every(id => id === pdcId || competitionId.test(id))) {
     return Response.json({ error: 'Ungültiger Spieltag oder Wettbewerb.' }, { status: 400, headers })
   }
 
@@ -42,7 +44,12 @@ export async function serveScores(url: URL, cors: Record<string, string>): Promi
   async function consume() {
     for (const id of remaining) {
       if (deadline.aborted) return
-      try { results.set(id, await loadLeague(id, date, deadline)) }
+      try {
+        if (id === pdcId) {
+          if (!edition(date)) results.set(id, pdcDay(date))
+          else if (darts) results.set(id, await darts(date))
+        } else results.set(id, await loadLeague(id, date, deadline))
+      }
       catch (error) {
         console.warn('Scoreboard lookup failed', id, error instanceof Error ? error.message : 'Unknown error')
       }

@@ -5,6 +5,8 @@ import './compactOverview.css'
 import { DatePicker } from '../../components/DatePicker'
 import type { Language } from '../../types/platform'
 import { Flag } from './Flag'
+import { pdcId } from '../../../shared/scoreboard'
+import { PdcColumns, PdcCredit, PdcMatches, PdcRow } from './Pdc'
 import { MatchDetails } from './MatchDetails'
 import { localeFor } from './overviewCopy'
 import { CompetitionPanel } from './CompetitionPanel'
@@ -171,8 +173,8 @@ const autoSkipDays = 7
 
 const teamSports = ['soccer', 'basketball', 'football', 'hockey', 'baseball']
 
-function isTeamSport(competition: string) {
-  return teamSports.includes(competition.split('/')[0])
+function hasMatchDetails(competition: string) {
+  return competition === pdcId || teamSports.includes(competition.split('/')[0])
 }
 
 function isoDay(day: Date) {
@@ -248,6 +250,10 @@ interface MatchRowProps {
 }
 
 function MatchRow({ match, time, t, language, favorite, onToggleFavorite, onOpen, context, selected }: MatchRowProps) {
+  if (match.darts && match.home && match.away) {
+    return <PdcRow match={match} language={language} selected={selected} onOpen={onOpen} context={context}
+      star={<Star on={favorite} name={match.home.name + ' – ' + match.away.name} t={t} onToggle={onToggleFavorite} />} />
+  }
   const when = whenLabel(match, time, t)
   const status = `sp-match is-${match.status}${favorite ? ' is-favorite' : ''}`
 
@@ -543,7 +549,7 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
 
   const label = (competition: (typeof sections)[number]['competition']) => `${competitionCountry(competition, language)} · ${competitionName(competition, language)}`
   const searchGames = hasUtility && searchExpanded ? sections.flatMap(({ competition, matches }) =>
-    isTeamSport(competition.id) ? matches.flatMap<MatchResult>(match => {
+    hasMatchDetails(competition.id) ? matches.flatMap<MatchResult>(match => {
       if (!match.home || !match.away) return []
       const competitionLabel = label(competition)
       return [{
@@ -558,7 +564,7 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
     ...(filter === 'favorites' ? favoriteMatches : []),
     ...shown.filter(({ competition }) => isExpanded(competition.id))
       .flatMap(({ competition, matches }) => matches.map(match => ({ competition, match }))),
-  ].filter(({ competition, match }) => match.home && match.away && isTeamSport(competition.id)) : []
+  ].filter(({ competition, match }) => match.home && match.away && hasMatchDetails(competition.id)) : []
   const explicit = candidates.find(({ competition, match }) => competition.id === opened?.competition && match.id === opened.match.id)
   const preview = explicit ?? (dismissed || failed || offline || cached ? null : candidates.find(({ match }) => match.status === 'live') ?? candidates[0])
   const profile = desktop && searchExpanded ? searchProfile : null
@@ -589,7 +595,7 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
         onToggleFavorite={() => toggleFavorite(competition.id, match)}
         context={inFavorites ? label(competition) : undefined}
         // Team sports have statistics; a race weekend or a fight card has none at the source.
-        onOpen={match.away && isTeamSport(competition.id) ? () => {
+        onOpen={match.away && hasMatchDetails(competition.id) ? () => {
           resetDetail()
           if (settingsOpen) closeSettings()
           setOpened({ competition: competition.id, label: label(competition), match })
@@ -681,9 +687,15 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
                 )}
                 <Star league on={favoriteLeagues.includes(competition.id)} name={label(competition)} t={t} onToggle={() => toggleFavoriteLeague(competition.id)} />
               </h3>
+              {expanded && matches[0]?.darts && <PdcColumns match={matches[0]} language={language} />}
               <ul className="sp-matches" id={matchesId} hidden={!expanded}>
-                {matches.map((match) => row(competition, match, false))}
+                {matches.map((match, index) => {
+                  const newRound = index > 0 && match.darts && matches[index - 1].darts?.round !== match.darts.round
+                  const game = row(competition, match, false)
+                  return newRound ? [<li key={`round-${match.id}`}><PdcColumns match={match} language={language} /></li>, game] : game
+                })}
               </ul>
+              {expanded && competition.id === pdcId && <PdcCredit language={language} />}
             </section>
           )
         })}
@@ -712,6 +724,10 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
     </div>
   )
   return (
+    <PdcMatches.Provider value={{
+      matches: sections.find(s => s.competition.id === pdcId)?.matches ?? [],
+      stale: !!(offline || failed || scores?.failed.includes(pdcId) || (cached && !scores?.failed.length)),
+    }}>
     <ScoreLayout.Provider value={desktop ? 'desktop' : hasUtility ? 'phone' : 'embedded'}>
     <article style={{ '--sp-utility-height': `${hasUtility ? utilityHeight : 0}px` } as CSSProperties} className={`panel start-sports sp-overview${hasUtility ? ' has-utility' : ''}${cached || offline ? ' is-snapshot' : ''}${split ? ' has-detail' : ''}`} aria-label={`${t.eyebrow} · ${t.title}`}>
       {compact ? (
@@ -789,5 +805,6 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
       </div>
     </article>
     </ScoreLayout.Provider>
+    </PdcMatches.Provider>
   )
 }

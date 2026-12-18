@@ -28,7 +28,7 @@ public static class Endpoints {
         sports.MapGet("/scores", async Task<IResult> (string? competitions, string? date, SportsService service, CancellationToken cancellationToken) =>
         {
             var ids = (competitions ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (ids.Length == 0 || ids.Length > SportsService.MaxCompetitions || ids.Any(id => !SportsService.IsValidCompetition(id)))
+            if (ids.Length == 0 || ids.Length > SportsService.MaxCompetitions || ids.Any(id => id != SportsService.PdcId && !SportsService.IsValidCompetition(id)))
             {
                 return Results.BadRequest(new { error = $"Send 1 to {SportsService.MaxCompetitions} valid competitions." });
             }

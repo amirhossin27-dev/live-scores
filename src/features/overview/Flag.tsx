@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 export type FlagCode =
   | 'de' | 'gb' | 'gb-eng' | 'gb-sct' | 'fr' | 'it' | 'es' | 'tr' | 'sa' | 'nl' | 'pt' | 'be' | 'at' | 'ch' | 'us' | 'mx' | 'br' | 'ar'
-  | 'eu' | 'world' | 'racing' | 'fight'
+  | 'eu' | 'world' | 'darts' | 'racing' | 'fight'
 
 const thirds = (a: string, b: string, c: string): ReactNode => (
   <>
@@ -91,6 +91,15 @@ const shapes: Record<FlagCode, ReactNode> = {
     </>
   ),
   racing: <><rect width="24" height="16" fill="#ffffff" />{checkers}</>,
+  darts: (
+    <g transform="translate(12 8)">
+      <circle r="8" fill="#121a28" />
+      <circle r="5.6" stroke="#f1e4c7" strokeWidth="3.6" strokeDasharray="1.76 1.76" fill="none" />
+      <circle r="6.8" stroke="#ed4c5c" strokeWidth="1.1" fill="none" />
+      <circle r="4" stroke="#20b68b" strokeWidth="1.1" fill="none" />
+      <circle r="1.7" fill="#ed4c5c" />
+    </g>
+  ),
   fight: (
     <>
       <rect width="24" height="16" fill="#334155" />

@@ -81,6 +81,30 @@ afterEach(() => {
 })
 
 describe('SportsWidget', () => {
+  it('shows PDC sets, legs and favourites without requesting a team summary', async () => {
+    const id = 'darts/pdc-world'
+    expect(presetSelection).toContain(id)
+    api.loadSportsScores.mockResolvedValue({
+      date: '20261007', failed: [], competitions: [{ id, name: 'PDC', matches: [
+        match('89458', { status: 'live', home: side('William O’Connor', '1'), away: side('Lihao Wen', '0'),
+          darts: { round: 1, legs: [[3, 2], [2, 1]], flags: ['ie', 'cn'] } }),
+      ] }],
+    })
+    renderWidget()
+    await openLeague(/PDC-Weltmeisterschaft/)
+    expect(screen.getByText('Satz 2')).toBeTruthy()
+    expect(screen.queryByText('Tabelle')).toBeNull()
+    const row = screen.getByText('Satz 2').closest('li')!
+    fireEvent.click(row.querySelector('.sp-star')!)
+    expect(window.localStorage.getItem('dwh.sports.favorites.v1')).toContain(id)
+    fireEvent.click(screen.getByText('Satz 2'))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText('Satzverlauf')).toBeTruthy()
+    expect(dialog.getByText('2 · Live')).toBeTruthy()
+    expect(dialog.getByText('OpenLigaDB')).toBeTruthy()
+    expect(api.loadMatchDetails).not.toHaveBeenCalled()
+  })
+
   it('asks for the preset competitions of today: the Flashscore leagues, the cups of the top four, the European and the big tournaments', async () => {
     renderWidget()
     await screen.findByText('Bayern München')
@@ -233,7 +257,7 @@ describe('SportsWidget', () => {
     expect((order.getByRole('button', { name: 'Deutschland · Bundesliga nach oben' }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(order.getByRole('button', { name: 'Deutschland · Bundesliga nach unten' }))
     expect(rows().slice(0, 2)).toEqual(['Deutschland · 2. Bundesliga', 'Deutschland · Bundesliga'])
-    expect(screen.getByText('Deutschland · Bundesliga steht jetzt an Stelle 2 von 20.')).toBeTruthy()
+    expect(screen.getByText(`Deutschland · Bundesliga steht jetzt an Stelle 2 von ${presetSelection.length}.`)).toBeTruthy()
 
     // dragging LaLiga onto the upper half of the first line puts it first
     const dataTransfer = { effectAllowed: '', dropEffect: '', setData: vi.fn() }

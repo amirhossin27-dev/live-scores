@@ -77,6 +77,16 @@ Danach `pushWorkerUrl` (die `https://...workers.dev`-Adresse) und `vapidPublicKe
 
 Favoriten, Watchlist und Zeichnungen bleiben im jeweiligen Browser; kein Login und keine geraeteuebergreifende Synchronisation. Die API liest ausschliesslich oeffentliche Sport-/Marktdaten. Keine Firmenkonten, Mitarbeiterdaten, Datenbanken oder geheimen Schluessel aus dem Company Dashboard sind enthalten. Die bisherigen teils inoffiziellen Datenquellen koennen Anfragen begrenzen oder ausfallen; Verfuegbarkeit und Echtzeit sind nicht garantiert.
 
+## Darts – PDC-Weltmeisterschaft
+
+Die Standardauswahl enthält die PDC-WM. Bei gespeicherter eigener Auswahl lässt sie sich unter **Wettbewerbe auswählen → Darts** aktivieren. Quelle der Darts-Daten ist [OpenLigaDB](https://www.openligadb.de/) unter [ODbL 1.0](https://www.openligadb.de/lizenz). Die Community meldet Spielplan, Sätze und teilweise Legs. Verzögerungen und Lücken sind möglich. Restpunkte und Wurfrecht sind nicht enthalten. Die [PDC nennt das Format je Runde](https://www.pdc.tv/news/2026/december/10/2026-27-paddy-power-world-darts-championship-preview).
+
+Der Worker bedient `darts/pdc-world` im normalen Tagesabruf. Ein eigenes benanntes Durable Object pro Ausgabe bündelt alle Abrufe gemäß den [Nutzungsbedingungen](https://www.openligadb.de/nutzungsbedingungen). Die Ligenkürzel wechseln. Für die WM 2025/26 gilt `PDCWM/2026`, für 2026/27 `PDCDWM/2027`. Für die nächste Ausgabe in `worker/src/pdc.ts` den Zeitraum und das verifizierte Kürzel ergänzen und Rundenformat sowie Leg-Kommentare prüfen.
+
+**Lokaler Test** direkt im Verzeichnis `worker` mit `npx wrangler dev --local --port 8793`. Für die .NET-API vor dem Start `$env:SCORES_WORKER_URL='http://127.0.0.1:8793'` setzen. Mit `$env:VITE_API_BASE_URL='http://localhost:5181'` vor `npm run dev` nutzt auch die Tagesübersicht diese lokale API. Ohne diese Variablen nutzt die veröffentlichte App den öffentlichen Worker.
+
+**Veröffentlichung** zuerst den Worker aktualisieren, anschließend die App und die .NET-API. Der vorherige Worker lehnt Anfragen mit der neuen Wettbewerbs-ID ab.
+
 ## Herkunft
 
 Gezielte Auskopplung der vorhandenen Live Scores-Funktionen aus dem Company Dashboard (Stand 14.11.2026). Kuenftige Aenderungen erfolgen hier. Eine gemeinsame Daten-API allein uebertraegt keine UI-Aenderungen; die Dashboard-Einbettung tut dies nach Veroeffentlichung und Neuladen.

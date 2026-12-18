@@ -1,13 +1,14 @@
+import { pdcId } from '../../../shared/scoreboard'
 import type { Language } from '../../types/platform'
 import type { FlagCode } from './Flag'
 
 /** More than the API takes in one request would be refused. */
 export const maxCompetitions = 40
 
-export type SportsGroup = 'leagues' | 'cups' | 'europe' | 'national' | 'motorsport' | 'fighting' | 'usa'
+export type SportsGroup = 'leagues' | 'cups' | 'europe' | 'national' | 'motorsport' | 'fighting' | 'darts' | 'usa'
 
 export interface SportsCompetition {
-  /** Path of the scoreboard at ESPN: `<sport>/<league>`. */
+  /** Scoreboard identifier: `<sport>/<league>`. */
   id: string
   flag: FlagCode
   group: SportsGroup
@@ -80,6 +81,8 @@ export const sportsCatalog: SportsCompetition[] = [
   entry('mma/pfl', 'fight', 'fighting', ['Kampfsport', 'Combat sports'], ['PFL', 'PFL']),
   entry('mma/bellator', 'fight', 'fighting', ['Kampfsport', 'Combat sports'], ['Bellator', 'Bellator']),
 
+  entry(pdcId, 'darts', 'darts', ['Darts', 'Darts'], ['PDC-Weltmeisterschaft', 'PDC World Championship'], true),
+
   entry('basketball/nba', 'us', 'usa', ['Basketball', 'Basketball'], ['NBA', 'NBA']),
   entry('basketball/wnba', 'us', 'usa', ['Basketball', 'Basketball'], ['WNBA', 'WNBA']),
   entry('football/nfl', 'us', 'usa', ['American Football', 'American football'], ['NFL', 'NFL']),
@@ -87,7 +90,7 @@ export const sportsCatalog: SportsCompetition[] = [
   entry('baseball/mlb', 'us', 'usa', ['Baseball', 'Baseball'], ['MLB', 'MLB']),
 ]
 
-export const sportsGroups: SportsGroup[] = ['leagues', 'cups', 'europe', 'national', 'motorsport', 'fighting', 'usa']
+export const sportsGroups: SportsGroup[] = ['leagues', 'cups', 'europe', 'national', 'motorsport', 'fighting', 'darts', 'usa']
 
 export const groupLabels: Record<SportsGroup, { de: string; en: string }> = {
   leagues: { de: 'Fußball – Ligen', en: 'Football – leagues' },
@@ -96,6 +99,7 @@ export const groupLabels: Record<SportsGroup, { de: string; en: string }> = {
   national: { de: 'Fußball – Nationalmannschaften', en: 'Football – national teams' },
   motorsport: { de: 'Motorsport', en: 'Motorsport' },
   fighting: { de: 'Kampfsport', en: 'Combat sports' },
+  darts: { de: 'Darts', en: 'Darts' },
   usa: { de: 'US-Sport', en: 'US sports' },
 }
 
@@ -109,7 +113,7 @@ export function competitionById(id: string) {
 
 /** Fight cards have no table, friendlies neither a table nor a knock-out tree (the API refuses both). */
 export function hasStandings(id: string) {
-  return !id.startsWith('mma/') && id !== 'soccer/fifa.friendly'
+  return id !== pdcId && !id.startsWith('mma/') && id !== 'soccer/fifa.friendly'
 }
 
 export function competitionName(competition: SportsCompetition, language: Language) {

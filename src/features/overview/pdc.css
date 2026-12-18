@@ -1,0 +1,75 @@
+.sp-comp:has(.pdc-row) { container-type: inline-size; }
+.sp-comp:has(.pdc-row) .sp-comp-title .sp-flag { width: 27px; height: 18px; }
+.pdc-row, .pdc-head {
+  --pdc-num: clamp(40px, 11cqi, 70px);
+  --pdc-pad: 8px;
+  color: var(--text-strong);
+}
+.pdc-head, .pdc-line {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) var(--pdc-num) var(--pdc-num);
+  text-align: center;
+}
+.pdc-head {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  min-height: 31px;
+  padding-right: var(--pdc-pad);
+  border-bottom: 1px solid var(--border);
+}
+.pdc-head > :first-child { text-align: left; padding-left: 12px; }
+.pdc-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; border-bottom: 1px solid var(--border); }
+.sp-overview.is-snapshot .pdc-row.is-live .pdc-when, .sp-overview.is-snapshot .pdc-row.is-live .pdc-line { color: var(--text-muted); }
+.sp-overview.is-snapshot .pdc-row.is-live .pdc-when::before { display: none; }
+.pdc-row.is-live { background: color-mix(in srgb, var(--accent-soft) 46%, transparent); }
+.pdc-row.is-selected { box-shadow: inset 3px 0 var(--accent); background: var(--accent-soft); }
+.sp-overview .pdc-row > .sp-star { position: static; width: 44px; margin: 0; height: 100%; padding: 0; align-self: stretch; }
+.sp-overview button.pdc-open {
+  display: grid;
+  grid-template-columns: clamp(59px, 17%, 102px) minmax(0, 1fr);
+  gap: 2px 0;
+  align-items: center;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -.01em;
+  min-height: 64px;
+  border: 0;
+  border-radius: 0;
+  padding: 7px var(--pdc-pad) 7px 0;
+  background: transparent;
+  text-align: left;
+}
+.sp-overview button.pdc-open:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); transform: none; }
+.pdc-when { grid-row: span 2; font-size: 11px; color: var(--text-muted); }
+.pdc-line b { font-size: 15px; }
+.pdc-live, .pdc-row.is-live :is(.pdc-when, .pdc-line) { color: var(--score-live, #ee3658); font-weight: 730; }
+.pdc-row.is-live .pdc-when::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 4px 2px 0; border-radius: 50%; background: currentColor; }
+.pdc-player { display: flex; align-items: center; gap: 7px; color: var(--text-strong); min-width: 0; overflow-wrap: anywhere; text-align: left; }
+.pdc-player .sp-country-flag { width: 19px; height: 13px; object-fit: fill; border-radius: 2px; flex: none; }
+.pdc-player.won, .pdc-row.is-live .pdc-player, .pdc-detail .won { font-weight: 760; }
+.pdc-context, .pdc-credit { grid-column: 1 / -1; font-size: 11px; color: var(--text-muted); padding: 9px 12px; }
+.pdc-context { padding-bottom: 0; }
+.pdc-context .pdc-head { margin: 0 -12px; }
+.pdc-credit a { color: var(--accent); }
+.pdc-detail { padding: 18px 0; text-align: center; font-size: 13px; color: var(--text-muted); }
+.pdc-pair { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 5px; align-items: center; margin: 14px 0 24px; }
+.pdc-pair .pdc-player { flex-direction: column; font-weight: 700; text-align: center; }
+.pdc-pair .sp-country-flag { width: 40px; height: 27px; border-radius: 4px; }
+.pdc-pair b { display: block; font-size: 34px; font-weight: 800; color: var(--text-strong); letter-spacing: -.04em; }
+.pdc-detail h3 { font-size: 15px; color: var(--text-strong); text-align: left; margin: 12px 0; }
+.pdc-detail table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 20px; }
+.pdc-detail th, .pdc-detail td { padding: 8px 4px; overflow-wrap: anywhere; border-bottom: 1px solid var(--border); }
+.pdc-detail th:first-child { text-align: left; width: 24%; }
+.pdc-detail thead { background: var(--surface); font-size: 12px; }
+.pdc-detail td.won { color: var(--text-strong); }
+.pdc-detail tfoot { font-weight: 720; color: var(--accent); }
+.pdc-detail p { font-size: 12px; margin: 4px 0; }
+.pdc-detail .pdc-credit { margin-top: 16px; }
+@container (max-width: 360px) {
+  .sp-overview button.pdc-open { font-size: 12px; }
+  .pdc-row, .pdc-head { --pdc-num: 34px; --pdc-pad: 3px; }
+  .pdc-player { gap: 4px; }
+}

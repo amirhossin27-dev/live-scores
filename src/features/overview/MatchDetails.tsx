@@ -22,6 +22,7 @@ import { competitionLabelOf, hasStandings } from './sportsCatalog'
 import { OpenMatchContext } from './sportsMatchNav'
 import type { MatchTarget } from './sportsMatchNav'
 import { findPlayer, isCoachDismissal } from './sportsPlayers'
+import { PdcDetails } from './Pdc'
 import { useMatchDetails, useStandings } from './sportsHooks'
 import { useMatchPreview, useTablePreview } from './sportsPreview'
 import { teamName } from './sportsNames'
@@ -518,6 +519,7 @@ interface MatchDetailsProps {
 export function MatchDetails({ competition, competitionLabel, match, language, onClose }: MatchDetailsProps) {
   const t = copy[language === 'de' ? 'de' : 'en']
   const closeLabel = useScoreLayout() === 'embedded' ? t.close : language === 'de' ? 'Schließen' : 'Close'
+  if (match.darts) return <PdcDetails match={match} language={language} closeLabel={closeLabel} onClose={onClose} />
   return (
     <MatchLayers
       language={language}

@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import { route, type WatcherApi } from './router'
+import { PdcFeed, edition } from './pdc'
 import { DurableStore } from './store'
 import { health, register, status, tick, unregister, type WatcherDeps } from './watcher'
 import { sendPush, type VapidKeys } from './webpush'
@@ -17,6 +18,13 @@ const subject = 'https://amirhossin27-dev.github.io/live-scores/'
 
 /** The single watcher: all devices, favourites and match states in one consistent SQLite storage. */
 export class Watcher extends DurableObject<Env> implements WatcherApi {
+  // PDC requests use a separate named instance, isolated from subscriptions and cron.
+  private feed?: PdcFeed
+  darts(day: string) {
+    this.feed ??= new PdcFeed(new DurableStore(this.ctx.storage.kv))
+    return this.feed.day(day)
+  }
+
   private deps(): WatcherDeps {
     const vapid: VapidKeys = { publicKey: this.env.VAPID_PUBLIC_KEY, privateKeyJwk: JSON.parse(this.env.VAPID_PRIVATE_KEY), subject }
     const base = this.env.API_BASE_URL.replace(/\/$/, '')
@@ -40,7 +48,10 @@ const watcher = (env: Env) => env.WATCHER.get(env.WATCHER.idFromName('main'))
 
 export default {
   fetch(request, env) {
-    return route(request, watcher(env) as unknown as WatcherApi)
+    return route(request, watcher(env) as unknown as WatcherApi, day => {
+      const id = env.WATCHER.idFromName('darts:' + edition(day)!.path)
+      return env.WATCHER.get(id).darts(day)
+    })
   },
   async scheduled(_controller, env, ctx) {
     ctx.waitUntil(watcher(env).tick())

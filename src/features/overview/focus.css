@@ -188,7 +188,7 @@ html:has(.standalone:not(.is-embedded)), body:has(.standalone:not(.is-embedded))
   .start-sports.has-utility .sp-toolbar-compact > .sp-search { grid-column: 1/-1; }
 }
 .has-utility .sp-board .sp-list {
-  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  flex: 1; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain;
   align-content: start; gap: 0; margin: 0; padding: 0; scrollbar-width: thin;
 }
 .has-utility .sp-board .sp-notice { margin: 4px 10px; font-size: 12px; }

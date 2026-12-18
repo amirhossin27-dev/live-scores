@@ -4,6 +4,23 @@ using Microsoft.Extensions.Caching.Memory;
 using Standalone.Api.Services;
 
 var failed = 0;
+await Run("PDC scores come from the shared Worker and keep the legs and flag codes", async () =>
+{
+    using var cache = new MemoryCache(new MemoryCacheOptions());
+    using var http = new HttpClient(new FixtureHandler(uri =>
+    {
+        Equal("/api/sports/scores?competitions=darts/pdc-world&date=20261218", uri.PathAndQuery);
+        return """
+            {"date":"20261218","competitions":[{"id":"darts/pdc-world","name":"PDC","matches":[
+            {"id":"89458","start":"2026-12-18T22:00:00Z","status":"live","statusText":"",
+             "darts":{"round":1,"legs":[[3,2],[2,1]],"flags":["ie","cn"]}}]}],"failed":[]}
+            """;
+    }));
+    var board = await new SportsService(http, cache).GetScoresAsync([SportsService.PdcId], "20261218", CancellationToken.None);
+    var darts = board.Competitions.Single().Matches.Single().Darts!;
+    Equal("ie", darts.Flags[0]);
+    Equal(2, darts.Legs[1][0]);
+});
 const string summary = """
     {"header":{"competitions":[{"id":"42","date":"2026-12-06T14:30Z","competitors":[
         {"homeAway":"home","team":{"displayName":"Schalke 04"},"score":"1"},

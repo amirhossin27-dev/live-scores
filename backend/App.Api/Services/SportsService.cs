@@ -17,7 +17,9 @@ public sealed record SportsSide(string Name, string? ShortName, string? Logo, st
 /// <c>StatusText</c> is what the source shows next to the score ("67'", "HT", "FT", "Q3 5:23", "Round 2"). A race weekend is one line
 /// (<c>Title</c> = the Grand Prix, <c>Detail</c> = the current session), a fight card is one line per fight.
 /// </summary>
-public sealed record SportsMatch(string Id, DateTimeOffset Start, string Status, string StatusText, string? Title, SportsSide? Home, SportsSide? Away, string? Detail);
+public sealed record SportsMatch(string Id, DateTimeOffset Start, string Status, string StatusText, string? Title, SportsSide? Home, SportsSide? Away, string? Detail, DartsScore? Darts = null);
+
+public sealed record DartsScore(int Round, int[][] Legs, string?[] Flags, string? Updated = null);
 
 public sealed record SportsCompetitionScores(string Id, string Name, IReadOnlyList<SportsMatch> Matches);
 
@@ -90,6 +92,7 @@ public sealed record SportsMatchDetails(
 public sealed partial class SportsService(HttpClient http, IMemoryCache cache, FotMobService? fotMob = null, TransfermarktService? transfermarkt = null)
 {
     public const int MaxCompetitions = 40;
+    public const string PdcId = "darts/pdc-world";
 
     private static readonly TimeSpan LiveCache = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan TodayCache = TimeSpan.FromMinutes(2);
@@ -133,8 +136,10 @@ public sealed partial class SportsService(HttpClient http, IMemoryCache cache, F
     {
         return await cache.GetOrCreateAsync($"sports:{id}:{date}", async entry =>
         {
-            var parsed = await LoadEspnFeedAsync($"/apis/site/v2/sports/{id}/scoreboard?dates={date}",
-                json => ParseScoreboard(id, json), cancellationToken);
+            var parsed = id == PdcId
+                ? await LoadPdcAsync(date, cancellationToken)
+                : await LoadEspnFeedAsync($"/apis/site/v2/sports/{id}/scoreboard?dates={date}",
+                    json => ParseScoreboard(id, json), cancellationToken);
             if (parsed is null)
             {
                 entry.AbsoluteExpirationRelativeToNow = FailureCache;
@@ -146,6 +151,21 @@ public sealed partial class SportsService(HttpClient http, IMemoryCache cache, F
             entry.AbsoluteExpirationRelativeToNow = live ? LiveCache : today ? TodayCache : OtherDayCache;
             return parsed;
         });
+    }
+
+    // Share the Worker feed with the public app instead of polling OpenLigaDB from a second service.
+    private async Task<SportsCompetitionScores?> LoadPdcAsync(string date, CancellationToken cancellationToken)
+    {
+        var worker = Environment.GetEnvironmentVariable("SCORES_WORKER_URL") ?? "https://live-scores-push.pk5g9j9v7s.workers.dev";
+        try
+        {
+            var url = $"{worker.TrimEnd('/')}/api/sports/scores?competitions={PdcId}&date={date}";
+            var scores = await http.GetFromJsonAsync<SportsScores>(url, cancellationToken);
+            return scores?.Date == date ? scores.Competitions?.FirstOrDefault(c => c.Id == PdcId) : null;
+        }
+        catch (HttpRequestException) { return null; }
+        catch (JsonException) { return null; }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return null; }
     }
 
     public static bool IsTeamSport(string competition) => TeamSports.Contains(competition.Split('/')[0]);
