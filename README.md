@@ -35,6 +35,8 @@ python scripts/export-open-football-base.py
 npm run build
 ```
 
+Falls das Archiv `data-1.46.2` mit HTTP 404 antwortet, übernimmt das Skript die beiden bereits veröffentlichten Profilexporte für 2026/27 von GitHub Pages. Es prüft beide SHA-256-Werte vor dem Schreiben. Ist auch diese Quelle nicht verfügbar, kann ein vorhandenes Originalarchiv mit `--archive` verwendet werden.
+
 Der Export beschränkt sich auf die Bundesliga und 2. Bundesliga der im Skript angegebenen Saison. Für eine Aktualisierung werden Release, SHA-256 und bei Saisonwechsel die Saison im Skript angepasst. Die Profile verlinken den Datenstand, die Wikipedia-Revisionen und die CC-BY-SA-4.0-Lizenz. [OpenFootballBase-Daten](https://github.com/florentfougeres/OpenFootballBase-Data)
 
 ## Kostenlos veroeffentlichen

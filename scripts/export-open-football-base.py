@@ -8,9 +8,8 @@ import re
 from shutil import copyfileobj
 import tarfile
 from tempfile import TemporaryDirectory
+from urllib.error import HTTPError
 from urllib.request import urlopen
-
-import duckdb
 
 
 RELEASE = "data-1.46.2"
@@ -104,24 +103,54 @@ def export_league(db, league, slug, generated_at):
     print(f"{destination.name}: {len(clubs)} clubs, {len(squads)} squad entries")
 
 
+def reuse_published_profiles():
+    # The upstream project removed data-1.46.2. Only accept the two exact files
+    # already served by Pages, independently verified against the local export.
+    hashes = {
+        "ger.1-2026.json": "79f8af4d83cfe46da32d92df8165922571ee4fc70b7386778aab490c8bf90dd5",
+        "ger.2-2026.json": "0a6dfad7157549cc48da79e6bf23a1ba98a5a433ef0f73ad79f6641d8ebc3c4d",
+    }
+    profiles = {}
+    for filename, digest in hashes.items():
+        url = f"https://amirhossin27-dev.github.io/live-scores/data/open-football-base/v1/{filename}"
+        with urlopen(url, timeout=30) as source:
+            data = source.read(2_000_000)
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError(f"Unexpected published snapshot for {filename}")
+        profiles[filename] = data
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    for filename, data in profiles.items():
+        (OUTPUT / filename).write_bytes(data)
+        print(f"{filename}: reused verified {RELEASE} snapshot")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, help="Use an already downloaded copy of the pinned release")
     options = parser.parse_args()
-    with TemporaryDirectory(prefix="live-scores-open-football-base-") as temp, duckdb.connect() as db:
+    with TemporaryDirectory(prefix="live-scores-open-football-base-") as temp:
         directory = Path(temp)
         archive = options.archive
         if archive is None:
             archive = directory / "openfootballbase-data.tar.gz"
             url = f"{REPOSITORY}/releases/download/{RELEASE}/openfootballbase-data.tar.gz"
-            with urlopen(url, timeout=60) as source, archive.open("wb") as target:
-                copyfileobj(source, target)
+            try:
+                with urlopen(url, timeout=60) as source, archive.open("wb") as target:
+                    copyfileobj(source, target)
+            except HTTPError as error:
+                if error.code != 404 or RELEASE != "data-1.46.2" or SEASON != "2026/27":
+                    raise
+                print(f"{RELEASE} returned 404, verifying published profiles")
+                reuse_published_profiles()
+                return
         if file_hash(archive) != ARCHIVE_HASH:
             raise ValueError(f"Checksum mismatch for {RELEASE}")
-        generated_at = load_tables(archive, directory, db)
-        OUTPUT.mkdir(parents=True, exist_ok=True)
-        for league, slug in LEAGUES.items():
-            export_league(db, league, slug, generated_at)
+        import duckdb
+        with duckdb.connect() as db:
+            generated_at = load_tables(archive, directory, db)
+            OUTPUT.mkdir(parents=True, exist_ok=True)
+            for league, slug in LEAGUES.items():
+                export_league(db, league, slug, generated_at)
 
 
 if __name__ == "__main__":
