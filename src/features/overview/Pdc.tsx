@@ -1,9 +1,10 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { SideDrawer } from '../../components/SideDrawer'
 import type { Language } from '../../types/platform'
 import type { SportsMatch, SportsSide } from './sportsApi'
 import { CountryFlag } from './CountryFlag'
 import { localeFor } from './overviewCopy'
+import { pdcRanking } from './pdcRankings'
 import './pdc.css'
 
 // Open search results and mobile drawers otherwise keep the original snapshot.
@@ -28,10 +29,10 @@ function when(match: SportsMatch, language: Language) {
   return new Intl.DateTimeFormat(localeFor(language), { hour: '2-digit', minute: '2-digit' }).format(new Date(match.start))
 }
 
-function Player({ side, iso, language, full }: { side: SportsSide; iso: string | null; language: Language; full?: boolean }) {
+function Player({ side, iso, language }: { side: SportsSide; iso: string | null; language: Language }) {
   return <span className={side.winner ? 'pdc-player won' : 'pdc-player'} title={side.name}>
     <CountryFlag country={{ name: '', iso, code: null, flag: null }} language={language} rectangular />
-    <span>{full ? side.name : side.shortName || side.name}</span>
+    <span>{side.shortName || side.name}</span>
   </span>
 }
 
@@ -73,6 +74,79 @@ export function PdcRow({ match, language, star, selected, onOpen, context }: Row
   </li>
 }
 
+type NameLayout = 'full' | 'short' | 'rows'
+
+function RankedName({ side, rank, short, de }: {
+  side: SportsSide; rank?: number; short: boolean; de: boolean
+}) {
+  const name = short ? side.name.replace(/^(\S)\S*\s+/u, '$1. ') : side.name
+  return <span className="pdc-name" title={side.name}>
+    {short && <span className="sp-sr">{side.name}</span>}
+    <span aria-hidden={short || undefined}>{name}</span>{rank != null && <>{'\u00a0'}<span className="pdc-rank" title={de ? 'PDC-Weltranglistenplatz' : 'PDC world ranking'}>({rank})</span></>}
+  </span>
+}
+
+function PdcResult({ match, language, status }: { match: SportsMatch; language: Language; status: ReactNode }) {
+  const de = language === 'de'
+  const sets = de ? 'Sätze' : 'Sets'
+  const ranking = pdcRanking(match.start)
+  const players = [match.home!, match.away!]
+  const [layout, setLayout] = useState<NameLayout>('full')
+  const box = useRef<HTMLDivElement>(null)
+
+  // Measure both candidate widths independently of the visible layout, so that
+  // a panel can grow back from rows to initials or full names without flicker.
+  useLayoutEffect(() => {
+    const host = box.current!
+    const [full, short] = host.querySelectorAll<HTMLElement>('.pdc-measure')
+    const fit = () => {
+      const width = host.getBoundingClientRect().width
+      setLayout(full.getBoundingClientRect().width <= width ? 'full'
+        : short.getBoundingClientRect().width <= width ? 'short' : 'rows')
+    }
+    fit()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(fit)
+    for (const element of [host, full, short]) observer.observe(element)
+    return () => observer.disconnect()
+  }, [match, language])
+
+  const score = <b>{players[0].score ?? '–'} : {players[1].score ?? '–'}</b>
+  function name(index: number, short: boolean) {
+    const side = players[index]
+    return <RankedName side={side} rank={ranking?.rank(side.name)} short={short} de={de} />
+  }
+  function player(index: number) {
+    const iso = match.darts!.flags[index]
+    return <span className="pdc-player">
+      <CountryFlag country={{ name: '', iso, code: null, flag: null }} language={language} rectangular />
+      {name(index, layout === 'short')}
+    </span>
+  }
+
+  return <div ref={box} className="pdc-result">
+    <div className="pdc-probes" aria-hidden="true">
+      {['full', 'short'].map(mode => <span className={`pdc-measure pdc-pair ${mode}`} key={mode}>
+        {name(0, mode === 'short')}{score}{name(1, mode === 'short')}
+      </span>)}
+    </div>
+    {layout === 'rows' ? <div className="pdc-stacked">
+      <div>{status}<span>{sets}</span></div>
+      {players.map((side, i) => <div key={i}>{player(i)}<b>{side.score ?? '–'}</b></div>)}
+    </div> : <>
+      {status}
+      <div className={`pdc-pair ${layout}`}>
+        {player(0)}<div>{score}{sets}</div>{player(1)}
+      </div>
+    </>}
+    {ranking && <p className="pdc-ranking-date">
+      <a href={ranking.source} target="_blank" rel="noreferrer">
+        {de ? 'PDC-Weltrangliste vor der WM' : 'Pre-tournament PDC rankings'}
+      </a> · {new Intl.DateTimeFormat(localeFor(language), { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(ranking.asOf))}
+    </p>}
+  </div>
+}
+
 export function PdcDetails({ match: original, language, closeLabel, onClose }: {
   match: SportsMatch; language: Language; closeLabel: string; onClose: () => void
 }) {
@@ -94,16 +168,13 @@ export function PdcDetails({ match: original, language, closeLabel, onClose }: {
     subtitle={roundLabel(darts.round, de) + ' · Best of ' + format} closeLabel={closeLabel} onClose={onClose}>
     <div className="pdc-detail">
       {(stale || !latest) && <p role="status">{de ? 'Gespeicherter Stand · Aktualisierung ausstehend' : 'Saved scores · Awaiting update'}</p>}
-      <div className={live ? 'pdc-live' : ''}>{live && latest && !stale && '● Live · '}{when(match, language)}</div>
-      <div className="pdc-pair">
-        <Player side={home} iso={darts.flags[0]} language={language} full />
-        <div><b>{home.score ?? '–'} : {away.score ?? '–'}</b>{de ? 'Sätze' : 'Sets'}</div>
-        <Player side={away} iso={darts.flags[1]} language={language} full />
-      </div>
+      <PdcResult match={match} language={language} status={
+        <div className={live ? 'pdc-live' : ''}>{live && latest && !stale && '● Live · '}{when(match, language)}</div>
+      } />
       {scores.length > 0 && <>
         <h3>{de ? 'Satzverlauf' : 'Set scores'}</h3>
         <table>
-          <thead><tr><th>{de ? 'Satz' : 'Set'}</th><th>{home.shortName || home.name}</th><th>{away.shortName || away.name}</th></tr></thead>
+          <thead><tr><th>{de ? 'Satz' : 'Set'}</th><th title={home.name}>{home.shortName || home.name}</th><th title={away.name}>{away.shortName || away.name}</th></tr></thead>
           <tbody>{scores.map(([a, b], i) => {
             const active = live && current === i + 1
             return <tr key={i} className={active ? 'pdc-live' : ''}>
