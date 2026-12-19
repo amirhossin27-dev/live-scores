@@ -524,6 +524,73 @@ await Run("an unrelated league or missing ESPN statistics cannot hide a scorer o
     }
 });
 await PlayoffTests.Run(Run);
+await Run("German TV rights name the channels of each kick-off slot and of each competition", () =>
+{
+    foreach (var (competition, start, channels, selected) in new[]
+    {
+        ("soccer/ger.1", "2026-12-11T19:30:00Z", "Sky,WOW", "RTL"),
+        ("soccer/ger.1", "2026-12-18T19:30:00Z", "Sky,WOW,Sat.1,Joyn", ""),
+        ("soccer/ger.1", "2026-12-19T14:30:00Z", "Sky,WOW,DAZN (Konferenz)", "RTL"),
+        // summer time: 13:30 UTC is 15:30 in Germany as well
+        ("soccer/ger.1", "2026-09-12T13:30:00Z", "Sky,WOW,DAZN (Konferenz)", "RTL"),
+        ("soccer/ger.1", "2026-12-19T17:30:00Z", "Sky,WOW", "RTL"),
+        ("soccer/ger.1", "2026-12-20T14:30:00Z", "DAZN", ""),
+        ("soccer/ger.1", "2027-01-12T19:30:00Z", "Sky,WOW,DAZN (Konferenz)", ""),
+        ("soccer/ger.2", "2026-12-19T12:00:00Z", "Sky,WOW", ""),
+        ("soccer/ger.2", "2026-12-19T19:30:00Z", "Sky,WOW,RTL+", "RTL,Nitro"),
+        ("soccer/ger.dfb_pokal", "2027-02-02T19:45:00Z", "Sky,WOW,RTL+", "ARD,ZDF,RTL"),
+        ("soccer/uefa.champions", "2027-01-19T20:00:00Z", "", "DAZN,Prime Video"),
+        ("soccer/uefa.champions", "2027-01-20T20:00:00Z", "DAZN", ""),
+        ("soccer/uefa.champions", "2027-06-05T16:00:00Z", "DAZN,ZDF", ""),
+        ("soccer/uefa.europa", "2027-01-21T20:00:00Z", "RTL+", "Sky,RTL,Nitro"),
+        ("soccer/eng.1", "2026-12-20T14:00:00Z", "Sky,WOW", ""),
+        ("soccer/esp.1", "2026-12-20T20:00:00Z", "DAZN", ""),
+        ("soccer/ned.1", "2026-12-20T13:30:00Z", "Sportdigital", ""),
+    })
+    {
+        var germany = SportsTvRights.ForGermany(competition, DateTimeOffset.Parse(start), "Home", "Away");
+        Equal($"{competition} {start}: {channels} | {selected}",
+            $"{competition} {start}: {string.Join(',', germany!.Channels)} | {string.Join(',', germany.Selected ?? [])}");
+    }
+
+    return Task.CompletedTask;
+});
+await Run("German TV rights separate the matches of the German national team", () =>
+{
+    var start = DateTimeOffset.Parse("2026-11-14T19:45:00Z");
+    Equal("ARD,ZDF,RTL", string.Join(',', SportsTvRights.ForGermany("soccer/uefa.nations", start, "Netherlands", "Germany")!.Selected!));
+    Equal("DAZN", string.Join(',', SportsTvRights.ForGermany("soccer/uefa.nations", start, "Spain", "Croatia")!.Channels));
+    Equal("ARD,ZDF,RTL", string.Join(',', SportsTvRights.ForGermany("soccer/fifa.friendly", start, "Germany", "Japan")!.Selected!));
+    Equal(null, SportsTvRights.ForGermany("soccer/fifa.friendly", start, "Spain", "Japan"));
+    return Task.CompletedTask;
+});
+await Run("German TV rights are not claimed outside their term or for unknown competitions", () =>
+{
+    Equal(null, SportsTvRights.ForGermany("soccer/ger.1", DateTimeOffset.Parse("2025-12-20T14:30:00Z"), "Home", "Away"));
+    Equal(null, SportsTvRights.ForGermany("soccer/uefa.champions", DateTimeOffset.Parse("2027-09-15T19:00:00Z"), "Home", "Away"));
+    Equal("DAZN", string.Join(',', SportsTvRights.ForGermany("soccer/ger.1", DateTimeOffset.Parse("2028-12-17T14:30:00Z"), "Home", "Away")!.Channels));
+    Equal(null, SportsTvRights.ForGermany("soccer/mex.1", DateTimeOffset.Parse("2026-12-19T14:30:00Z"), "Home", "Away"));
+    return Task.CompletedTask;
+});
+await Run("German channels stay known when FotMob refuses the TV listing", async () =>
+{
+    var result = await Broadcasts(_ => null);
+    Equal("DE,US", string.Join(',', result.Countries.Select(country => country.Country)));
+    Equal("DAZN", string.Join(',', result.Countries[0].Channels));
+    Equal("Fandango", string.Join(',', result.Countries[1].Channels));
+    Equal("TV-Rechte,ESPN", string.Join(',', result.Sources));
+});
+await Run("FotMob's listing of the match takes precedence over the TV rights", async () =>
+{
+    var result = await Broadcasts(uri => uri.AbsolutePath.EndsWith("/matches")
+        ? JsonSerializer.Serialize(new { leagues = new[] { new { matches = new[] { new
+            { id = "7", status = new { utcTime = "2026-12-20T14:30:00Z" }, home = new { name = "Freiburg" }, away = new { name = "Stuttgart" } } } } } })
+        : uri.Query.EndsWith("countryCode=DE") ? """{"name":"DAZN 1"}""" : "{}");
+    Equal("DE,AT,CH,GB,US", string.Join(',', result.Countries.Select(country => country.Country)));
+    Equal("DAZN 1", string.Join(',', result.Countries[0].Channels));
+    Equal("FotMob,ESPN", string.Join(',', result.Sources));
+});
+
 Environment.ExitCode = failed > 0 ? 1 : 0;
 
 async Task Run(string name, Func<Task> test)
@@ -619,6 +686,17 @@ static async Task<SportsStandings?> SourceStandings(string competition, string e
         throw new Exception($"Unexpected request {uri}");
     }));
     return await new SportsService(http, cache, new FotMobService(http, cache)).GetStandingsAsync(competition, null, CancellationToken.None, requestedSeason);
+}
+
+static async Task<SportsBroadcasts> Broadcasts(Func<Uri, string?> fotMob)
+{
+    using var cache = new MemoryCache(new MemoryCacheOptions());
+    using var http = new HttpClient(new FixtureHandler(uri => uri.Host == "www.fotmob.com" ? fotMob(uri) : """
+        {"header":{"competitions":[{"id":"42","date":"2026-12-20T14:30Z","broadcasts":[{"media":{"shortName":"Fandango"}}],"competitors":[
+            {"homeAway":"home","team":{"displayName":"SC Freiburg"},"score":"0"},
+            {"homeAway":"away","team":{"displayName":"VfB Stuttgart"},"score":"0"}]}]}}
+        """, HttpStatusCode.Forbidden));
+    return (await new SportsService(http, cache, new FotMobService(http, cache)).GetBroadcastsAsync("soccer/ger.1", "42", CancellationToken.None))!;
 }
 
 sealed class FixtureHandler(Func<Uri, string?> response, HttpStatusCode failure = HttpStatusCode.ServiceUnavailable) : HttpMessageHandler

@@ -10,6 +10,8 @@ const copy = {
     retry: 'Erneut versuchen',
     none: 'Für dieses Spiel sind (noch) keine Übertragungen bekannt.',
     noChannel: 'Keine Übertragung bekannt',
+    selected: 'Je nach Spiel:',
+    rights: 'Deutsche Sender laut TV-Rechten der Saison.',
     hint: 'Übertragungen können sich kurzfristig ändern.',
   },
   en: {
@@ -18,6 +20,8 @@ const copy = {
     retry: 'Try again',
     none: 'No broadcasts are known for this match (yet).',
     noChannel: 'No broadcast known',
+    selected: 'Depending on the match:',
+    rights: 'German channels according to the TV rights of the season.',
     hint: 'Broadcasts can change at short notice.',
   },
 }
@@ -43,28 +47,36 @@ export function Broadcasts({ competition, matchId, language }: { competition: st
   }
 
   const known = broadcasts.countries.filter((country) => countries[country.country])
-  if (!known.some((country) => country.channels.length > 0)) return <p className="md-empty">{t.none}</p>
+  if (!known.some((country) => country.channels.length > 0 || country.selected?.length)) return <p className="md-empty">{t.none}</p>
 
   return (
     <>
       <ul className="bc-list">
         {known.map((country) => {
           const meta = countries[country.country]
+          const selected = country.selected ?? []
+          const empty = country.channels.length === 0 && selected.length === 0
           return (
-            <li key={country.country} className={`bc-country${country.channels.length === 0 ? ' is-empty' : ''}`}>
+            <li key={country.country} className={`bc-country${empty ? ' is-empty' : ''}`}>
               <span className="bc-name"><Flag code={meta.flag} />{meta[lang]}</span>
-              {country.channels.length > 0 ? (
+              {empty ? (
+                <span className="bc-none">{t.noChannel}</span>
+              ) : (
                 <span className="bc-channels">
                   {country.channels.map((channel) => <span key={channel} className="bc-channel">{channel}</span>)}
+                  {selected.length > 0 && (
+                    <span className="bc-selected">
+                      <span className="bc-none">{t.selected}</span>
+                      {selected.map((channel) => <span key={channel} className="bc-channel is-selected">{channel}</span>)}
+                    </span>
+                  )}
                 </span>
-              ) : (
-                <span className="bc-none">{t.noChannel}</span>
               )}
             </li>
           )
         })}
       </ul>
-      <p className="sp-foot st-foot">{t.hint}</p>
+      <p className="sp-foot st-foot">{broadcasts.sources.includes('TV-Rechte') ? `${t.rights} ${t.hint}` : t.hint}</p>
     </>
   )
 }

@@ -2,17 +2,21 @@ using System.Text.Json;
 
 namespace Standalone.Api.Services;
 
-/// <summary>The TV channels and streaming services that show a match in one country (ISO code: DE, AT, CH, GB, US).</summary>
-public sealed record SportsBroadcast(string Country, IReadOnlyList<string> Channels);
+/// <summary>
+/// The TV channels and streaming services that show a match in one country (ISO code: DE, AT, CH, GB, US); <c>Selected</c> are those
+/// that show only some of the matches like this one.
+/// </summary>
+public sealed record SportsBroadcast(string Country, IReadOnlyList<string> Channels, IReadOnlyList<string>? Selected = null);
 
-/// <summary>Where a match is shown, per country; <c>Sources</c> names the sources the lists come from (FotMob, ESPN).</summary>
+/// <summary>Where a match is shown, per country; <c>Sources</c> names the sources the lists come from (FotMob, TV-Rechte, ESPN).</summary>
 public sealed record SportsBroadcasts(IReadOnlyList<SportsBroadcast> Countries, IReadOnlyList<string> Sources);
 
 public sealed partial class SportsService
 {
     /// <summary>
     /// The broadcasters of a match: for football FotMob's TV listing per country (the match is found like for the line-ups);
-    /// ESPN's channels (mostly US) are added to the US list. Null when the match itself is not reachable.
+    /// ESPN's channels (mostly US) are added to the US list. FotMob often refuses requests from servers, so the German channels
+    /// then come from the TV rights of the competition. Null when the match itself is not reachable.
     /// </summary>
     public async Task<SportsBroadcasts?> GetBroadcastsAsync(string competition, string id, CancellationToken cancellationToken)
     {
@@ -26,6 +30,15 @@ public sealed partial class SportsService
         {
             countries.AddRange(listed);
             if (listed.Any(country => country.Channels.Count > 0)) sources.Add("FotMob");
+        }
+
+        var germany = countries.FindIndex(country => country.Country == "DE");
+        if ((germany < 0 || countries[germany].Channels.Count == 0)
+            && SportsTvRights.ForGermany(competition, match.Start, match.Home.Name, match.Away.Name) is { } rights)
+        {
+            if (germany >= 0) countries[germany] = rights;
+            else countries.Insert(0, rights);
+            sources.Add(SportsTvRights.Source);
         }
 
         var espn = match.Broadcasts ?? [];

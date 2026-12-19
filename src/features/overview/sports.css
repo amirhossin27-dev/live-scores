@@ -1882,6 +1882,25 @@ button.lp-bench-row:hover {
   font-weight: 700;
 }
 
+/* Channels that show only some of the matches: a line of their own, less prominent */
+.bc-selected {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.bc-selected .bc-none {
+  padding-top: 0;
+}
+
+.bc-channel.is-selected {
+  border-style: dashed;
+  background: none;
+  color: var(--text-muted);
+}
+
 .bc-none {
   padding-top: 3px;
   color: var(--text-muted);

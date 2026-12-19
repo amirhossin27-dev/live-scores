@@ -392,11 +392,13 @@ export function loadStandings(competition: string, match: string | null, signal?
 export interface SportsBroadcast {
   country: string
   channels: string[]
+  /** Channels that show only some of the matches like this one (Germany, from the TV rights). */
+  selected?: string[] | null
 }
 
 export interface SportsBroadcasts {
   countries: SportsBroadcast[]
-  /** FotMob (per country, football) and/or ESPN (US). */
+  /** FotMob (per country, football), TV-Rechte (Germany, when FotMob has no listing) and/or ESPN (US). */
   sources: string[]
 }
 

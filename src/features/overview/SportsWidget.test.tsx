@@ -1268,6 +1268,34 @@ describe('SportsWidget broadcasts', () => {
     expect(panel.getByText('Übertragungen können sich kurzfristig ändern.')).toBeTruthy()
   })
 
+  it('names the German channels of the TV rights and those that show only some of the matches', async () => {
+    api.loadMatchDetails.mockReturnValue(new Promise(() => {}))
+    api.loadBroadcasts.mockResolvedValue({
+      countries: [{ country: 'DE', channels: ['Sky', 'WOW'], selected: ['RTL'] }],
+      sources: ['TV-Rechte'],
+    })
+    renderWidget()
+    await openLeague(/Bundesliga$/)
+    fireEvent.click(await screen.findByRole('button', { name: 'Statistik Bayern München gegen Borussia Dortmund' }))
+    const panel = within(await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' }))
+    fireEvent.click(panel.getByRole('tab', { name: 'Stream' }))
+    expect(await panel.findByText('Sky')).toBeTruthy()
+    expect(panel.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['DeutschlandSkyWOWJe nach Spiel:RTL'])
+    expect(panel.getByText('Deutsche Sender laut TV-Rechten der Saison. Übertragungen können sich kurzfristig ändern.')).toBeTruthy()
+  })
+
+  it('shows a match whose channel depends on the selection of the broadcasters', async () => {
+    api.loadMatchDetails.mockReturnValue(new Promise(() => {}))
+    api.loadBroadcasts.mockResolvedValue({ countries: [{ country: 'DE', channels: [], selected: ['DAZN', 'Prime Video'] }], sources: ['TV-Rechte'] })
+    renderWidget('en')
+    await openLeague(/Bundesliga$/)
+    fireEvent.click(await screen.findByRole('button', { name: 'Statistics Bayern München vs Borussia Dortmund' }))
+    const panel = within(await screen.findByRole('dialog', { name: 'Bayern München – Borussia Dortmund' }))
+    fireEvent.click(panel.getByRole('tab', { name: 'Stream' }))
+    expect(await panel.findByText('Prime Video')).toBeTruthy()
+    expect(panel.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['GermanyDepending on the match:DAZNPrime Video'])
+  })
+
   it('says so when nothing is known or the broadcasts are not reachable', async () => {
     api.loadMatchDetails.mockReturnValue(new Promise(() => {}))
     api.loadBroadcasts.mockRejectedValueOnce(new Error('502')).mockResolvedValue({ countries: [{ country: 'DE', channels: [] }], sources: [] })
