@@ -164,6 +164,11 @@ button.ms-line:focus-visible { outline-offset: -3px; }
 .ms-segments input:checked + span { background: var(--accent-soft); color: var(--text-strong); }
 .ms-segments input:focus-visible + span { outline: 2px solid var(--accent); }
 .ms .sp-utility-status { flex: none; font-size: 14px; font-weight: 500; }
+.ms-readings { border-top: 1px solid var(--border); }
+.ms-readings summary { list-style: none; cursor: pointer; }
+.ms-readings summary::-webkit-details-marker { display: none; }
+.ms-readings[open] .ms-arrow { transform: rotate(90deg); }
+.ms-readings ol { margin: 0; padding: 0 14px 12px; list-style: none; color: var(--text-muted); font: 500 12px/1.6 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
 .ms-header { position: sticky; top: 0; z-index: 4; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 48px; margin: 0 -14px 8px; padding: 0 6px; background: var(--bg); }
 .ms-header h2 { margin: 0; color: var(--text-strong); font-size: 15px; font-weight: 700; }
 .ms-back { display: flex; align-items: center; justify-self: start; min-height: 44px; padding: 0 8px 0 0; border: 0; background: transparent; color: var(--accent); font-size: 15px; font-weight: 600; }

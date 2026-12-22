@@ -39,6 +39,22 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); delete document.documentElement.dataset.theme })
 
+describe('screen readings', () => {
+  it('shows them in the settings once the home screen app has noted some', async () => {
+    render(<App />)
+    await screen.findByText('Bayern München')
+    fireEvent.click(tab('Einstellungen'))
+    expect(screen.queryByText('Messwerte zum unteren Rand')).toBeNull()
+    cleanup()
+    localStorage.setItem('live-scores.screen-log', JSON.stringify(['16:20:05 start 793/852 dvh793 vh852 t59 b34']))
+    render(<App />)
+    await screen.findByText('Bayern München')
+    fireEvent.click(tab('Einstellungen'))
+    expect(screen.getByText('Messwerte zum unteren Rand')).toBeTruthy()
+    expect(screen.getByText('16:20:05 start 793/852 dvh793 vh852 t59 b34')).toBeTruthy()
+  })
+})
+
 describe('phone navigation', () => {
   it('offers four sections instead of the filter line and the footer tools', async () => {
     render(<App />)
