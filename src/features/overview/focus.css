@@ -65,6 +65,14 @@ html:has(.standalone:not(.is-embedded)), body:has(.standalone:not(.is-embedded))
   overflow: hidden;
   overscroll-behavior: none;
 }
+/* iOS opens a home screen app one status bar too short and only corrects this for a page that is taller than its window.
+   The page cannot scroll, and .standalone keeps the height of the visible window, so nothing moves if iOS does not follow.
+   See homeScreenHeight.ts. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    body:has(.standalone:not(.is-embedded)) { min-height: calc(100vh + env(safe-area-inset-top, 0px)); }
+  }
+}
 .sp-short, .sp-detail-pane:empty { display: none; }
 .is-embedded .sp-board { display: contents; }
 .is-embedded .sp-detail-pane { display: contents; }

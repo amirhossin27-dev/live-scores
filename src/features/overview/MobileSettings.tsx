@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Language } from '../../types/platform'
+import { readScreenLog } from '../../homeScreenHeight'
 import { maxCompetitions } from './sportsCatalog'
 
 export type SettingsPage = 'main' | 'choice' | 'order'
@@ -15,6 +16,7 @@ const copy = {
     appearance: 'Darstellung',
     data: 'Daten',
     updated: 'Zuletzt aktualisiert',
+    readings: 'Messwerte zum unteren Rand',
   },
   en: {
     settings: 'Settings',
@@ -25,6 +27,7 @@ const copy = {
     appearance: 'Appearance',
     data: 'Data',
     updated: 'Last updated',
+    readings: 'Readings of the bottom edge',
   },
 }
 
@@ -49,6 +52,8 @@ export function MobileSettings({ language, page, onPage, chosen, notifications, 
   const t = copy[language === 'de' ? 'de' : 'en']
   const host = useRef<HTMLDivElement>(null)
   const previous = useRef(page)
+  // Only the home screen app on iOS notes readings: they show where the empty strip at the bottom comes from.
+  const [readings, setReadings] = useState(readScreenLog)
   useLayoutEffect(() => {
     if (previous.current === page) return
     const left = previous.current
@@ -83,7 +88,15 @@ export function MobileSettings({ language, page, onPage, chosen, notifications, 
           </section>
           <section>
             <h3>{t.data}</h3>
-            <div className="ms-card"><div className="ms-line"><span>{t.updated}</span>{status}</div></div>
+            <div className="ms-card">
+              <div className="ms-line"><span>{t.updated}</span>{status}</div>
+              {readings.length > 0 && (
+                <details className="ms-readings" onToggle={() => setReadings(readScreenLog())}>
+                  <summary className="ms-line">{t.readings}{arrow}</summary>
+                  <ol>{[...readings].reverse().map((line, index) => <li key={index}>{line}</li>)}</ol>
+                </details>
+              )}
+            </div>
           </section>
         </>
       ) : (
