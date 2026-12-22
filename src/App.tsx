@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
+import { AppearanceSettings, type Theme } from './components/AppearanceSettings'
 import { SportsWidget } from './features/overview/SportsWidget'
 import { apiBaseUrl } from './services/platformApi'
 import { readViewOptions, readSetting, writeSetting } from './runtime.mjs'
 import type { Language } from './types/platform'
 import './app.css'
 
-type Theme = 'auto' | 'dark' | 'light'
 export function App() {
  const [options] = useState(() => readViewOptions(window.location.href))
  const { embedded, compact } = options
@@ -46,7 +46,8 @@ export function App() {
   {!embedded && <div className="ad-slot ad-slot-top" data-ad-slot="top" />}
   {!embedded && <div className="ad-slot ad-slot-left" data-ad-slot="left" />}
   {!apiBaseUrl && <aside className="connection-notice" role="status">{de?'Die Verbindung für vollständige Live-Daten ist noch nicht eingerichtet.':'The connection for complete live data has not been configured yet.'}</aside>}
-  <main><SportsWidget language={language} now={now} compact={compact} appearanceControls={embedded ? undefined : appearanceControls} /></main>
+  <main><SportsWidget language={language} now={now} compact={compact} appearanceControls={embedded ? undefined : appearanceControls}
+   appearanceSettings={embedded ? undefined : <AppearanceSettings language={language} theme={theme} onLanguage={setLanguage} onTheme={setTheme} />} /></main>
   {!embedded && <div className="ad-slot ad-slot-right" data-ad-slot="right" />}
  </div>
 }

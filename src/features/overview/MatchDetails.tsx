@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { SideDrawer } from '../../components/SideDrawer'
 import { useScoreLayout } from '../../components/ScoreLayout'
@@ -18,8 +18,9 @@ import { StandingsBody } from './Standings'
 import { SportsTabs } from './SportsTabs'
 import { findMatch } from './sportsApi'
 import type { SportsCountry, SportsEvent, SportsLineup, SportsMatch, SportsMatchDetails, SportsPlayer, SportsSide, SportsStat } from './sportsApi'
-import { competitionLabelOf, hasStandings } from './sportsCatalog'
-import { OpenMatchContext } from './sportsMatchNav'
+import { Flag } from './Flag'
+import { competitionById, competitionLabelOf, competitionName, hasStandings } from './sportsCatalog'
+import { MatchStar, OpenMatchContext } from './sportsMatchNav'
 import type { MatchTarget } from './sportsMatchNav'
 import { findPlayer, isCoachDismissal } from './sportsPlayers'
 import { PdcDetails } from './Pdc'
@@ -46,6 +47,7 @@ const copy = {
     bench: 'Ersatzbank',
     coach: 'Trainer',
     venue: 'Stadion',
+    crowd: 'Zuschauer',
     attendance: (count: string) => `${count} Zuschauer`,
     live: 'Live',
     ended: 'Ende',
@@ -98,6 +100,7 @@ const copy = {
     bench: 'Bench',
     coach: 'Coach',
     venue: 'Venue',
+    crowd: 'Attendance',
     attendance: (count: string) => `Attendance ${count}`,
     live: 'Live',
     ended: 'FT',
@@ -301,10 +304,10 @@ function Moments({ events, t, details, onOpenPlayer }: MomentsProps) {
   return <ol className="md-moments">{items}</ol>
 }
 
-/** Referee (with his nationality) and stadium (with the flag of its country) at the bottom of the timeline, one compact line. */
-function MatchFacts({ details, t, language }: { details: SportsMatchDetails; t: Copy; language: Language }) {
+/** Referee (with his nationality) and stadium (with the flag of its country) at the bottom of the timeline, one compact line; the phone adds the attendance. */
+function MatchFacts({ details, t, language, attendance }: { details: SportsMatchDetails; t: Copy; language: Language; attendance?: string | null }) {
   const place = [details.venue, details.city].filter(Boolean).join(', ')
-  if (!details.referee && !place) return null
+  if (!details.referee && !place && !attendance) return null
   return (
     <dl className="md-facts">
       {details.referee && (
@@ -319,6 +322,7 @@ function MatchFacts({ details, t, language }: { details: SportsMatchDetails; t: 
           <dd>{place}<CountryFlag country={details.venueCountry ?? null} language={language} /></dd>
         </div>
       )}
+      {attendance && <div><dt>{t.crowd}</dt><dd>{attendance}</dd></div>}
     </dl>
   )
 }
@@ -362,6 +366,8 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
   const openTeam = (id: string, label = t.backToMatch) => navigation.push({ backLabel: label, content: <TeamProfile team={{ id }} language={language} locale={locale} backLabel={label} onBack={navigation.back} /> })
   const openCountry = (country: SportsCountry) => navigation.push({ backLabel: t.backToMatch, content: <NationalTeamProfile country={country} language={language} backLabel={t.backToMatch} /> })
   const time = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), [locale])
+  const phone = useScoreLayout() === 'phone'
+  const crowd = details?.attendance ? new Intl.NumberFormat(locale).format(details.attendance) : null
 
   // Until the details are there, the line of the scoreboard fills the head of the panel.
   const home = details?.home ?? match.home
@@ -419,14 +425,17 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
       </ul>
     )
   } else if (tab === 'moments') {
-    body = <><Moments events={details.events} t={t} details={details} onOpenPlayer={openPlayer} /><MatchFacts details={details} t={t} language={language} /></>
+    body = <><Moments events={details.events} t={t} details={details} onOpenPlayer={openPlayer} /><MatchFacts details={details} t={t} language={language} attendance={phone ? crowd : null} /></>
   } else {
     body = <>
       <LineupPitch lineups={details.lineups} events={details.events} homeName={homeName} awayName={awayName} language={language} locale={locale} onOpenPlayer={openPlayer} onOpenCountry={openCountry} />
     </>
   }
 
-  const scored = (details?.status ?? match.status) === 'live' || (details?.status ?? match.status) === 'finished'
+  const state = details?.status ?? match.status
+  const scored = state === 'live' || state === 'finished'
+  // The phone shows the kick-off where the score will be, like the lines of the overview.
+  const kickOff = phone && state === 'scheduled' ? new Date(details?.start ?? match.start) : null
   // Football names the stadium at the top of the timeline (with the referee); the other sports at the bottom.
   const place = details && !football ? [details.venue, details.city].filter(Boolean).join(', ') : ''
   const teamButton = (side: 'home' | 'away', team: SportsSide | null, name: string) => {
@@ -447,8 +456,8 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
       <div className={`md-head is-${details?.status ?? match.status}`}>
         {teamButton('home', home, homeName)}
         <span className="md-result">
-          <b>{scored ? `${home?.score ?? '–'} : ${away?.score ?? '–'}` : '– : –'}</b>
-          <small>{details ? statusLabel(details, t, time) : ''}</small>
+          <b>{kickOff ? new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(kickOff) : scored ? `${home?.score ?? '–'} : ${away?.score ?? '–'}` : '– : –'}</b>
+          <small>{kickOff ? new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(kickOff) : details ? statusLabel(details, t, time) : ''}</small>
         </span>
         {teamButton('away', away, awayName)}
       </div>
@@ -461,8 +470,8 @@ function MatchContent({ competition, competitionLabel, match, language, onBack, 
       </SportsTabs>
 
       {failed && full && <p className="sp-notice">{t.down}</p>}
-      {full && (place || !!details?.attendance || details?.status === 'live') && <p className="sp-foot md-foot">
-        {[place ? `${t.venue}: ${place}` : null, details?.attendance ? t.attendance(new Intl.NumberFormat(locale).format(details.attendance)) : null, details?.status === 'live' ? t.everyThirty : null].filter(Boolean).join(' · ')}
+      {full && (place || (crowd && !(phone && football)) || details?.status === 'live') && <p className="sp-foot md-foot">
+        {[place ? `${t.venue}: ${place}` : null, crowd && !(phone && football) ? t.attendance(crowd) : null, details?.status === 'live' ? t.everyThirty : null].filter(Boolean).join(' · ')}
       </p>}
     </>
   )
@@ -519,7 +528,9 @@ interface MatchDetailsProps {
 export function MatchDetails({ competition, competitionLabel, match, language, onClose }: MatchDetailsProps) {
   const t = copy[language === 'de' ? 'de' : 'en']
   const closeLabel = useScoreLayout() === 'embedded' ? t.close : language === 'de' ? 'Schließen' : 'Close'
-  if (match.darts) return <PdcDetails match={match} language={language} closeLabel={closeLabel} onClose={onClose} />
+  const star = useContext(MatchStar)?.(competition, match)
+  const known = competitionById(competition)
+  if (match.darts) return <PdcDetails match={match} language={language} closeLabel={closeLabel} onClose={onClose} star={star} />
   return (
     <MatchLayers
       language={language}
@@ -528,7 +539,8 @@ export function MatchDetails({ competition, competitionLabel, match, language, o
         const shown = match
         const title = shown?.home && shown.away ? `${teamName(shown.home.name, language)} – ${teamName(shown.away.name, language)}` : competitionLabel
         const subtitle = competitionLabel
-        return <SideDrawer className="sports-detail-drawer" title={title} subtitle={subtitle} closeLabel={closeLabel} onClose={onClose}>{content}</SideDrawer>
+        return <SideDrawer className="sports-detail-drawer" title={title} subtitle={subtitle} closeLabel={closeLabel} onClose={onClose}
+          phoneTitle={known ? <><Flag code={known.flag} />{competitionName(known, language)}</> : competitionLabel} phoneAction={star}>{content}</SideDrawer>
       }}
     >
       <MatchView competition={competition} competitionLabel={competitionLabel} match={match} language={language} />

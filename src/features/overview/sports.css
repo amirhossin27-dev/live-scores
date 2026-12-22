@@ -38,8 +38,10 @@
   box-shadow: none;
 }
 
-.sp-icon-button:hover {
-  transform: none;
+@media (hover: hover) {
+  .sp-icon-button:hover {
+    transform: none;
+  }
 }
 
 .sp-icon-button.active {
@@ -90,9 +92,11 @@
   box-shadow: none;
 }
 
-.sp-days button:hover:not(:disabled) {
-  background: var(--accent-soft);
-  transform: none;
+@media (hover: hover) {
+  .sp-days button:hover:not(:disabled) {
+    background: var(--accent-soft);
+    transform: none;
+  }
 }
 
 .sp-step {
@@ -440,8 +444,10 @@
   font-weight: 600;
 }
 
-.sp-option:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .sp-option:hover {
+    border-color: var(--accent);
+  }
 }
 
 .sp-option.is-on {
@@ -526,8 +532,10 @@
   border-radius: 8px;
 }
 
-.sp-match.is-clickable:hover {
-  background: var(--panel-highlight);
+@media (hover: hover) {
+  .sp-match.is-clickable:hover {
+    background: var(--panel-highlight);
+  }
 }
 
 .sp-open {
@@ -544,9 +552,11 @@
   cursor: pointer;
 }
 
-.sp-open:hover {
-  background: transparent;
-  transform: none;
+@media (hover: hover) {
+  .sp-open:hover {
+    background: transparent;
+    transform: none;
+  }
 }
 
 .sp-open:focus-visible {
@@ -812,11 +822,16 @@
   opacity: 0.55;
 }
 
-.sp-star:hover,
-.sp-star:focus-visible,
-.sp-match:hover .sp-star {
+.sp-star:focus-visible {
   opacity: 1;
   transform: none;
+}
+@media (hover: hover) {
+  .sp-star:hover,
+  .sp-match:hover .sp-star {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .sp-star svg {
@@ -963,14 +978,20 @@ button.lp-player {
   cursor: pointer;
 }
 
-button.lp-player:hover {
-  background: transparent;
-  transform: translate(-50%, -50%);
+@media (hover: hover) {
+  button.lp-player:hover {
+    background: transparent;
+    transform: translate(-50%, -50%);
+  }
 }
 
-button.lp-player:hover .lp-shirt,
 button.lp-player:focus-visible .lp-shirt {
   box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.55);
+}
+@media (hover: hover) {
+  button.lp-player:hover .lp-shirt {
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.55);
+  }
 }
 
 button.lp-player:focus-visible {
@@ -1125,9 +1146,11 @@ button.lp-bench-row {
   cursor: pointer;
 }
 
-button.lp-bench-row:hover {
-  background: var(--panel-highlight);
-  transform: none;
+@media (hover: hover) {
+  button.lp-bench-row:hover {
+    background: var(--panel-highlight);
+    transform: none;
+  }
 }
 
 .lp-bench-name {
@@ -1467,9 +1490,11 @@ button.lp-bench-row:hover {
   cursor: pointer;
 }
 
-.sp-comp-open:hover {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-  transform: none;
+@media (hover: hover) {
+  .sp-comp-open:hover {
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+    transform: none;
+  }
 }
 
 .sp-comp-open:focus-visible {
@@ -1489,8 +1514,10 @@ button.lp-bench-row:hover {
   stroke-linejoin: round;
 }
 
-.sp-comp-open:hover .sp-comp-chevron {
-  stroke: var(--accent-strong);
+@media (hover: hover) {
+  .sp-comp-open:hover .sp-comp-chevron {
+    stroke: var(--accent-strong);
+  }
 }
 
 .start-sports .sp-comp-title.is-button {
@@ -1996,13 +2023,17 @@ button.lp-bench-row:hover {
   cursor: pointer;
 }
 
-.md-team-link:hover {
-  background: var(--panel-highlight);
-  transform: none;
+@media (hover: hover) {
+  .md-team-link:hover {
+    background: var(--panel-highlight);
+    transform: none;
+  }
 }
 
-.md-team-link:hover strong {
-  color: var(--accent-strong);
+@media (hover: hover) {
+  .md-team-link:hover strong {
+    color: var(--accent-strong);
+  }
 }
 
 /* Second yellow: a yellow card with a red one over it (timeline, line-up, scores). */
@@ -2081,8 +2112,10 @@ button.lp-bench-row:hover {
   margin-left: 2px;
 }
 
-.sp-comp-title:hover .sp-star {
-  opacity: 1;
+@media (hover: hover) {
+  .sp-comp-title:hover .sp-star {
+    opacity: 1;
+  }
 }
 
 .start-sports .sp-comp-title.is-button .sp-star {
@@ -2180,16 +2213,23 @@ button.lp-bench-row:hover {
   grid-column: 1 / 3;
 }
 
-.md-person:hover,
 .md-person:focus-visible,
-.st-team-link:hover .st-team-name,
 .st-team-link:focus-visible .st-team-name,
-.br-team-link:hover .br-name,
 .br-team-link:focus-visible .br-name {
   background: none;
   color: var(--accent-strong);
   text-decoration: underline;
   transform: none;
+}
+@media (hover: hover) {
+  .md-person:hover,
+  .st-team-link:hover .st-team-name,
+  .br-team-link:hover .br-name {
+    background: none;
+    color: var(--accent-strong);
+    text-decoration: underline;
+    transform: none;
+  }
 }
 
 /* The incoming player is emphasized beside the outgoing player. */
@@ -2267,15 +2307,22 @@ button.pp-club {
   cursor: pointer;
 }
 
-button.pp-club:hover {
-  background: none;
-  transform: none;
+@media (hover: hover) {
+  button.pp-club:hover {
+    background: none;
+    transform: none;
+  }
 }
 
-button.pp-club:hover strong,
 button.pp-club:focus-visible strong {
   color: var(--accent-strong);
   text-decoration: underline;
+}
+@media (hover: hover) {
+  button.pp-club:hover strong {
+    color: var(--accent-strong);
+    text-decoration: underline;
+  }
 }
 
 .pp-club-text {
@@ -2564,11 +2611,13 @@ button.pp-club:focus-visible strong {
   stroke-width: 2.2;
 }
 
-.sp-order-move:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: none;
-  color: var(--accent-strong);
-  transform: none;
+@media (hover: hover) {
+  .sp-order-move:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: none;
+    color: var(--accent-strong);
+    transform: none;
+  }
 }
 
 .sp-order-move:disabled {
@@ -2587,9 +2636,11 @@ button.pp-club:focus-visible strong {
   cursor: pointer;
 }
 
-.pp-recent tr.is-link:hover td,
-.pp-recent tr.is-link:hover th {
-  background: var(--panel-highlight);
+@media (hover: hover) {
+  .pp-recent tr.is-link:hover td,
+  .pp-recent tr.is-link:hover th {
+    background: var(--panel-highlight);
+  }
 }
 
 .pp-match-link,
@@ -2607,10 +2658,12 @@ button.pp-club:focus-visible strong {
   cursor: pointer;
 }
 
-.pp-match-link:hover,
-.tp-match-link:hover {
-  background: none;
-  transform: none;
+@media (hover: hover) {
+  .pp-match-link:hover,
+  .tp-match-link:hover {
+    background: none;
+    transform: none;
+  }
 }
 
 .pp-match-link:focus-visible,
@@ -2640,11 +2693,17 @@ button.pp-club:focus-visible strong {
   cursor: pointer;
 }
 
-.st-played:hover,
 .st-played.is-open {
   background: var(--track);
   color: var(--text-strong);
   transform: none;
+}
+@media (hover: hover) {
+  .st-played:hover {
+    background: var(--track);
+    color: var(--text-strong);
+    transform: none;
+  }
 }
 
 .st-form-pop {
@@ -2715,10 +2774,15 @@ button.pp-club:focus-visible strong {
   color: var(--text-muted);
 }
 
-.st-form-box:hover,
 .st-form-box.is-chosen {
   box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent);
   transform: none;
+}
+@media (hover: hover) {
+  .st-form-box:hover {
+    box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent);
+    transform: none;
+  }
 }
 
 .st-form-match {

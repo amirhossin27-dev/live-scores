@@ -147,8 +147,8 @@ function PdcResult({ match, language, status }: { match: SportsMatch; language: 
   </div>
 }
 
-export function PdcDetails({ match: original, language, closeLabel, onClose }: {
-  match: SportsMatch; language: Language; closeLabel: string; onClose: () => void
+export function PdcDetails({ match: original, language, closeLabel, onClose, star }: {
+  match: SportsMatch; language: Language; closeLabel: string; onClose: () => void; star?: ReactNode
 }) {
   const { matches, stale } = useContext(PdcMatches)
   const latest = matches.find(m => m.id === original.id)
@@ -165,7 +165,7 @@ export function PdcDetails({ match: original, language, closeLabel, onClose }: {
   const totals = [0, 1].map(i => scores.reduce((sum, pair) => sum + pair[i], 0))
   const date = new Intl.DateTimeFormat(localeFor(language), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(match.start))
   return <SideDrawer className="sports-detail-drawer" title={de ? 'PDC-Weltmeisterschaft' : 'PDC World Championship'}
-    subtitle={roundLabel(darts.round, de) + ' · Best of ' + format} closeLabel={closeLabel} onClose={onClose}>
+    subtitle={roundLabel(darts.round, de) + ' · Best of ' + format} closeLabel={closeLabel} onClose={onClose} phoneAction={star}>
     <div className="pdc-detail">
       {(stale || !latest) && <p role="status">{de ? 'Gespeicherter Stand · Aktualisierung ausstehend' : 'Saved scores · Awaiting update'}</p>}
       <PdcResult match={match} language={language} status={

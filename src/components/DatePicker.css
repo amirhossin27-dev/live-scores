@@ -33,9 +33,13 @@
   stroke-linejoin: round;
 }
 
-.date-picker-trigger:hover:not(:disabled) .date-picker-icon,
 .date-picker-trigger[aria-expanded='true'] .date-picker-icon {
   stroke: var(--accent);
+}
+@media (hover: hover) {
+  .date-picker-trigger:hover:not(:disabled) .date-picker-icon {
+    stroke: var(--accent);
+  }
 }
 
 .date-picker-trigger[aria-expanded='true'] {
@@ -111,8 +115,10 @@
   padding: 0;
 }
 
-.date-picker-day:hover:not(:disabled) {
-  background: var(--accent-soft);
+@media (hover: hover) {
+  .date-picker-day:hover:not(:disabled) {
+    background: var(--accent-soft);
+  }
 }
 
 .date-picker-day.is-outside {

@@ -19,7 +19,8 @@
 .sp-search-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 5px 6px; color: var(--text-muted); font-size: 11px; }
 .sp-search-results { max-height: 330px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 .sp-search-result { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 8px; border: 0; border-radius: 9px; box-shadow: none; background: transparent; color: var(--text); text-align: left; }
-.sp-search-result:hover, .sp-search-result.is-active { background: var(--accent-soft); transform: none; }
+.sp-search-result.is-active { background: var(--accent-soft); transform: none; }
+@media (hover: hover) { .sp-search-result:hover { background: var(--accent-soft); transform: none; } }
 .sp-search-avatar { display: grid; place-items: center; flex: none; width: 34px; height: 34px; overflow: hidden; border-radius: 9px; background: color-mix(in srgb, var(--text-muted) 10%, transparent); color: var(--accent-strong); font-size: 15px; font-weight: 700; }
 .sp-search-avatar.is-player, .sp-search-avatar.is-coach { border-radius: 50%; }
 .sp-search-avatar img { width: 100%; height: 100%; object-fit: contain; }
