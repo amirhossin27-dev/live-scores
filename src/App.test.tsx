@@ -10,12 +10,15 @@ vi.mock('./features/overview/sportsApi', async importOriginal => {
     searchSports: vi.fn(async () => []),
   }
 })
+// The phone view has a test file of its own (MobileView.test.tsx).
+const desktop = () => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(min-width: 961px)', addEventListener() {}, removeEventListener() {} }))
 beforeEach(() => { localStorage.clear(); history.replaceState({}, '', '/') })
-afterEach(() => { cleanup(); localStorage.clear(); history.replaceState({}, '', '/'); delete document.documentElement.dataset.theme })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); history.replaceState({}, '', '/'); delete document.documentElement.dataset.theme })
 
 it('places appearance and settings in lower tools without a visible title block or normal refresh action', async () => {
+  desktop()
   const { container } = render(<App />)
-  await screen.findByText('Bayern München')
+  await screen.findAllByText('Bayern München')
   const tools = screen.getByRole('navigation', { name: 'App-Werkzeuge' })
   expect(within(tools).getByRole('button', { name: 'Sprache wechseln' })).toBeTruthy()
   expect(within(tools).getByRole('combobox', { name: 'Darstellung' })).toBeTruthy()
@@ -26,8 +29,9 @@ it('places appearance and settings in lower tools without a visible title block 
 })
 
 it('persists the moved language/theme controls and returns from settings to the lower trigger', async () => {
+  desktop()
   render(<App />)
-  await screen.findByText('Bayern München')
+  await screen.findAllByText('Bayern München')
   const tools = screen.getByRole('navigation', { name: 'App-Werkzeuge' })
   fireEvent.click(within(tools).getByRole('button', { name: 'Sprache wechseln' }))
   expect(localStorage.getItem('live-scores.language')).toBe('en')

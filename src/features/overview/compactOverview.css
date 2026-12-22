@@ -28,7 +28,7 @@
 .sp-overview .sp-toolbar-compact .sp-icon-button { width: 44px; height: 44px; flex: none; border-radius: 9px; background: transparent; }
 .sp-overview .sp-toolbar-compact .sp-search-toggle { border: 1px solid var(--border); color: var(--text-strong); }
 .sp-overview .sp-search-toggle[aria-expanded='true'] { color: var(--accent); background: var(--accent-soft); }
-.sp-overview .sp-date-row button:hover:not(:disabled) { background: var(--sp-control); transform: none; }
+@media (hover: hover) { .sp-overview .sp-date-row button:hover:not(:disabled) { background: var(--sp-control); transform: none; } }
 .start-sports.sp-overview .sp-toolbar-compact > .sp-search { grid-column: 1 / -1; grid-row: 2; width: 100%; max-width: none; min-width: 0; margin: 8px 0 4px; position: relative; }
 .sp-overview .sp-toolbar-compact .sp-filter { justify-self: start; grid-column: 1 / -1; grid-row: 3; display: flex; gap: 4px; margin-top: 6px; border-bottom: 1px solid var(--border); }
 .sp-overview .sp-toolbar-compact .sp-filter button { flex: none; white-space: nowrap; min-width: 44px; min-height: 44px; padding: 0 9px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; font-size: 13px; font-weight: 550; line-height: 1.35; background: transparent; color: var(--text-muted); }
@@ -61,7 +61,7 @@
 .sp-overview .sp-comp-label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sp-overview .sp-matches[hidden] { display: none; }
 .sp-overview .sp-comp-table { flex: none; min-height: 44px; margin-top: -14px; padding: 14px 6px 0; border: 0; background: transparent; color: var(--accent); font: inherit; white-space: nowrap; }
-.sp-overview .sp-comp-table:hover { text-decoration: underline; }
+@media (hover: hover) { .sp-overview .sp-comp-table:hover { text-decoration: underline; } }
 .start-sports.sp-overview .sp-comp-title.is-button .sp-star { margin-right: 0; }
 .start-sports.sp-overview .sp-comp-title .sp-star { flex: none; width: var(--sp-star-width); height: 44px; margin: -14px 0 0; padding: 14px 0 0; }
 .start-sports.sp-overview .sp-team { gap: 7px; font-weight: 400; }

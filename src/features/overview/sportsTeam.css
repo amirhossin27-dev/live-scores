@@ -156,15 +156,19 @@ button.tp-team-link {
   white-space: nowrap;
 }
 
-button.tp-team-link:hover {
-  background: none;
-  transform: none;
+@media (hover: hover) {
+  button.tp-team-link:hover {
+    background: none;
+    transform: none;
+  }
 }
 
-button.tp-team-link:hover strong,
-.tp-player-link:hover {
-  color: var(--accent-strong);
-  text-decoration: underline;
+@media (hover: hover) {
+  button.tp-team-link:hover strong,
+  .tp-player-link:hover {
+    color: var(--accent-strong);
+    text-decoration: underline;
+  }
 }
 
 .tp-score {
@@ -176,8 +180,10 @@ button.tp-team-link:hover strong,
   cursor: pointer;
 }
 
-.tp-fixture.is-link:hover {
-  background: var(--panel-highlight);
+@media (hover: hover) {
+  .tp-fixture.is-link:hover {
+    background: var(--panel-highlight);
+  }
 }
 
 .tp-fixture > .tp-match-link {
@@ -266,7 +272,7 @@ button.tp-team-link:hover strong,
   transform: translateY(-2px) rotate(45deg);
 }
 .tp-titles [open] summary::after { transform: translateY(2px) rotate(225deg); }
-.tp-titles summary:hover { color: var(--accent); }
+@media (hover: hover) { .tp-titles summary:hover { color: var(--accent); } }
 .tp-titles summary strong { overflow-wrap: anywhere; }
 .tp-titles summary b { font-size: 16px; }
 .tp-titles small { display: block; margin-top: 3px; }
@@ -328,8 +334,10 @@ button.tp-team-link:hover strong,
   text-decoration: none;
 }
 
-.tp-news a:hover {
-  background: var(--panel-highlight);
+@media (hover: hover) {
+  .tp-news a:hover {
+    background: var(--panel-highlight);
+  }
 }
 
 .tp-news img,
@@ -380,9 +388,11 @@ button.tp-team-link:hover strong,
   cursor: pointer;
 }
 
-.tp-player-link:hover {
-  background: none;
-  transform: none;
+@media (hover: hover) {
+  .tp-player-link:hover {
+    background: none;
+    transform: none;
+  }
 }
 
 .pp-fee.is-undisclosed,

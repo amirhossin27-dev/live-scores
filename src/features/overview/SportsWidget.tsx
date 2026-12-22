@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, DragEvent, ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import './sports.css'
 import './compactOverview.css'
 import { DatePicker } from '../../components/DatePicker'
@@ -11,12 +11,16 @@ import { MatchDetails } from './MatchDetails'
 import { localeFor } from './overviewCopy'
 import { CompetitionPanel } from './CompetitionPanel'
 import { SearchProfile, SportsSearch, type MatchResult, type SearchResult } from './SportsSearch'
-import { ScoreLayout, useWideScreen } from '../../components/ScoreLayout'
+import { DetailOrigin, ScoreLayout, useWideScreen } from '../../components/ScoreLayout'
+import { MobileNav, mobileSectionLabels, type MobileSection } from './MobileNav'
+import { MobileSettings, type SettingsPage } from './MobileSettings'
+import { CompetitionChoice, CompetitionOrder, SportsSettings } from './SportsSettings'
 import { SportsUtilityBar } from './SportsUtilityBar'
 import type { SportsMatch, SportsSide } from './sportsApi'
-import { competitionById, competitionCountry, competitionName, groupLabels, hasStandings, maxCompetitions, presetSelection, sportsCatalog, sportsGroups } from './sportsCatalog'
+import { competitionById, competitionCountry, competitionName, hasStandings, maxCompetitions, presetSelection } from './sportsCatalog'
 import type { SportsCompetition } from './sportsCatalog'
 import { useSportsScores } from './sportsHooks'
+import { MatchStar } from './sportsMatchNav'
 import { teamName } from './sportsNames'
 import { favoriteKey, readFavoriteCompetitions, readSportsFavorites, saveFavoriteCompetitions, saveSportsFavorites, readSportsSelection, saveSportsSelection } from './sportsPrefs'
 import type { SportsFavorite } from './sportsPrefs'
@@ -73,6 +77,7 @@ const copy = {
     done: 'Fertig',
     order: 'Reihenfolge',
     orderHint: 'Ziehe die Wettbewerbe an die gewünschte Stelle oder nutze die Pfeile. Die Reihenfolge bleibt in diesem Browser gespeichert.',
+    orderHintPhone: 'Mit den Pfeilen änderst du die Reihenfolge in der Spielliste. Sie bleibt auf diesem Gerät gespeichert.',
     moveUp: (name: string) => `${name} nach oben`,
     moveDown: (name: string) => `${name} nach unten`,
     moved: (name: string, place: number, count: number) => `${name} steht jetzt an Stelle ${place} von ${count}.`,
@@ -142,6 +147,7 @@ const copy = {
     done: 'Done',
     order: 'Order',
     orderHint: 'Drag the competitions to the place you want or use the arrows. The order is kept in this browser.',
+    orderHintPhone: 'Use the arrows to change the order in the match list. It is kept on this device.',
     moveUp: (name: string) => `Move ${name} up`,
     moveDown: (name: string) => `Move ${name} down`,
     moved: (name: string, place: number, count: number) => `${name} is now at place ${place} of ${count}.`,
@@ -165,7 +171,8 @@ const copy = {
   },
 }
 
-type Copy = (typeof copy)['de']
+export type SportsCopy = (typeof copy)['de']
+type Copy = SportsCopy
 
 // The arrows and the calendar reach a year back and ahead; a day without matches is skipped up to a week ahead.
 const maxOffset = 365
@@ -280,7 +287,7 @@ function MatchRow({ match, time, t, language, favorite, onToggleFavorite, onOpen
   // The source sends 0 : 0 for a match that has not started: only running and finished matches show a score.
   const scored = (match.status === 'live' || match.status === 'finished') && (home.score !== null || away.score !== null)
   return (
-    <li className={`${status}${onOpen ? ' is-clickable' : ''}${selected ? ' is-selected' : ''}`}>
+    <li className={`${status}${scored ? ' has-score' : ''}${onOpen ? ' is-clickable' : ''}${selected ? ' is-selected' : ''}`}>
       {onOpen && <button type="button" className="sp-open" aria-current={selected || undefined} aria-label={t.details(teamName(home.name, language), teamName(away.name, language))} onClick={onOpen} />}
       <span className="sp-when">{when}</span>
       <span className={`sp-team is-home${home.winner ? ' is-winner' : ''}`}>
@@ -309,151 +316,29 @@ function SideName({ side, language }: { side: SportsSide; language: Language }) 
   return <span className="sp-name" title={full}><span className="sp-long">{full}</span><span className="sp-short">{short}</span></span>
 }
 
-interface OrderProps {
+interface SportsWidgetProps {
   language: Language
-  selection: string[]
-  t: Copy
-  onMove: (id: string, to: number) => void
-}
-
-/** The chosen competitions in the order of the live scores: drag a line to its place, or move it with the arrows. */
-function CompetitionOrder({ language, selection, t, onMove }: OrderProps) {
-  const [drag, setDrag] = useState<{ id: string; overId: string | null; after: boolean } | null>(null)
-  const [note, setNote] = useState('')
-  const chosen = selection.map((id) => competitionById(id)).filter((item): item is SportsCompetition => item !== undefined)
-  if (chosen.length < 2) return null
-  const label = (competition: SportsCompetition) => `${competitionCountry(competition, language)} · ${competitionName(competition, language)}`
-
-  function move(competition: SportsCompetition, to: number) {
-    onMove(competition.id, to)
-    setNote(t.moved(label(competition), Math.max(0, Math.min(chosen.length - 1, to)) + 1, chosen.length))
-  }
-
-  function dragOver(event: DragEvent<HTMLLIElement>, id: string) {
-    if (!drag || drag.id === id) return
-    event.preventDefault()
-    event.dataTransfer.dropEffect = 'move'
-    const rect = event.currentTarget.getBoundingClientRect()
-    const after = event.clientY > rect.top + rect.height / 2
-    if (drag.overId !== id || drag.after !== after) setDrag({ ...drag, overId: id, after })
-  }
-
-  function drop() {
-    if (drag?.overId && drag.overId !== drag.id) {
-      const from = selection.indexOf(drag.id)
-      const over = selection.indexOf(drag.overId)
-      const competition = competitionById(drag.id)
-      if (from >= 0 && over >= 0 && competition) {
-        const insertAt = over + (drag.after ? 1 : 0)
-        move(competition, insertAt > from ? insertAt - 1 : insertAt)
-      }
-    }
-    setDrag(null)
-  }
-
-  return (
-    <fieldset className="sp-group sp-order-group">
-      <legend>{t.order}</legend>
-      <p className="sp-hint">{t.orderHint}</p>
-      <ol className="sp-order" onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDrag((current) => (current ? { ...current, overId: null } : current))
-      }}>
-        {chosen.map((competition, index) => {
-          const dropClass = drag?.overId === competition.id ? (drag.after ? ' drop-after' : ' drop-before') : ''
-          return (
-            <li
-              key={competition.id}
-              className={`sp-order-row${drag?.id === competition.id ? ' is-dragging' : ''}${dropClass}`}
-              draggable
-              onDragStart={(event) => {
-                event.dataTransfer.effectAllowed = 'move'
-                // Firefox only starts a drag when some data is set.
-                event.dataTransfer.setData('text/plain', competition.id)
-                setDrag({ id: competition.id, overId: null, after: false })
-              }}
-              onDragOver={(event) => dragOver(event, competition.id)}
-              onDrop={(event) => {
-                event.preventDefault()
-                drop()
-              }}
-              onDragEnd={() => setDrag(null)}
-            >
-              <span className="sp-grip" aria-hidden="true">⋮⋮</span>
-              <span className="sp-order-place">{index + 1}</span>
-              <Flag code={competition.flag} />
-              <span className="sp-order-name" title={label(competition)}>{label(competition)}</span>
-              <button type="button" className="sp-order-move" disabled={index === 0} aria-label={t.moveUp(label(competition))} title={t.moveUp(label(competition))} onClick={() => move(competition, index - 1)}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
-              </button>
-              <button type="button" className="sp-order-move" disabled={index === chosen.length - 1} aria-label={t.moveDown(label(competition))} title={t.moveDown(label(competition))} onClick={() => move(competition, index + 1)}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-              </button>
-            </li>
-          )
-        })}
-      </ol>
-      <p className="sp-sr" aria-live="polite">{note}</p>
-    </fieldset>
-  )
-}
-
-interface SettingsProps {
-  language: Language
-  selection: string[]
-  t: Copy
-  onToggle: (id: string) => void
-  onMove: (id: string, to: number) => void
-  favorites: SportsFavorite[]
-  favoriteLeagues: string[]
-  onReset: () => void
-  onClose: () => void
-}
-
-function SportsSettings({ language, selection, t, favorites, favoriteLeagues, onToggle, onMove, onReset, onClose }: SettingsProps) {
-  const lang = language === 'de' ? 'de' : 'en'
-  return (
-    <div className="sp-settings">
-      <div className="sp-settings-exit" data-title={language === 'de' ? 'Wettbewerbe' : 'Competitions'}><button type="button" className="sp-text-button is-primary" onClick={onClose}>{t.done}</button></div>
-      <NotificationSettings language={language} favorites={favorites} competitions={favoriteLeagues} />
-      <p className="sp-intro">{t.settingsIntro(selection.length)}</p>
-      <CompetitionOrder language={language} selection={selection} t={t} onMove={onMove} />
-      {sportsGroups.map((group) => (
-        <fieldset key={group} className="sp-group">
-          <legend>{groupLabels[group][lang]}</legend>
-          <div className="sp-options">
-            {sportsCatalog.filter((competition) => competition.group === group).map((competition) => {
-              const checked = selection.includes(competition.id)
-              const label = `${competitionCountry(competition, language)} · ${competitionName(competition, language)}`
-              return (
-                <label key={competition.id} className={`sp-option${checked ? ' is-on' : ''}`} title={label}>
-                  <input type="checkbox" checked={checked} disabled={!checked && selection.length >= maxCompetitions} onChange={() => onToggle(competition.id)} />
-                  <Flag code={competition.flag} />
-                  <span>{label}</span>
-                </label>
-              )
-            })}
-          </div>
-          {group === 'fighting' && <p className="sp-hint">{t.boxing}</p>}
-        </fieldset>
-      ))}
-      <div className="sp-settings-foot">
-        <button type="button" className="sp-text-button" onClick={onReset}>{t.reset}</button>
-      </div>
-    </div>
-  )
+  now: Date
+  compact?: boolean
+  /** Theme and language for the footer of the desktop view; without them the widget is an embed. */
+  appearanceControls?: ReactNode
+  /** The same two choices as lines of the phone settings. */
+  appearanceSettings?: ReactNode
 }
 
 /** Live scores of the competitions the user picked (preset: the Flashscore leagues, cups, European and national tournaments, Formula 1, UFC). */
-export function SportsWidget({ language, now, compact = false, appearanceControls }: { language: Language; now: Date; compact?: boolean; appearanceControls?: ReactNode }) {
+export function SportsWidget({ language, now, compact = false, appearanceControls, appearanceSettings }: SportsWidgetProps) {
   const t = copy[language === 'de' ? 'de' : 'en']
   const openLabel = language === 'de' ? 'Live Scores in neuem Tab öffnen' : 'Open Live Scores in a new tab'
   const locale = localeFor(language)
   const [selection, setSelection] = useState(readSportsSelection)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsPage, setSettingsPage] = useState<SettingsPage>('main')
 
   const hasUtility = appearanceControls !== undefined
   const wide = useWideScreen()
   const desktop = hasUtility && wide
+  const phone = hasUtility && !wide
   const [searchProfile, setSearchProfile] = useState<SearchResult | null>(null)
   const [dismissed, setDismissed] = useState(false)
   const [utilityHeight, setUtilityHeight] = useState(76)
@@ -466,6 +351,8 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
   const previousScroll = useRef({ page: 0, list: 0 })
   useLayoutEffect(() => {
     if (settingsOpen) {
+      // The phone settings are a section of the navigation: the focus stays on it.
+      if (phone) return
       if (!hasUtility) settingsPane.current?.scrollIntoView?.({ block: 'start' })
       settingsPane.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
     } else if (restoreSettings.current) {
@@ -474,7 +361,7 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
       if (list.current) list.current.scrollTop = previousScroll.current.list
       settingsTrigger.current?.focus({ preventScroll: true })
     }
-  }, [settingsOpen, hasUtility, desktop])
+  }, [settingsOpen, hasUtility, desktop, phone])
 
   const [filter, setFilter] = useState<'all' | 'live' | 'favorites'>('all')
   const [favorites, setFavorites] = useState<SportsFavorite[]>(() => readSportsFavorites(now.getTime()))
@@ -490,6 +377,7 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
   const [offset, setOffset] = useState(0)
   // Until the user picks a day, a day without matches is skipped: the next day with matches is shown.
   const [auto, setAuto] = useState(true)
+  const dayBeforeLive = useRef<{ offset: number; auto: boolean } | null>(null)
   const [opened, setOpened] = useState<{ competition: string; label: string; match: SportsMatch } | null>(null)
   const [standingsOf, setStandingsOf] = useState<SportsCompetition | null>(null)
 
@@ -634,13 +522,46 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
   function toggleSettings() {
     if (settingsOpen) { closeSettings(); return }
     if (searchExpanded) closeSearch()
+    openSettings('main')
+  }
+  function openSettings(page: SettingsPage) {
     previousScroll.current = { page: document.scrollingElement?.scrollTop ?? 0, list: list.current?.scrollTop ?? 0 }
+    setSettingsPage(page)
     setSettingsOpen(true)
+  }
+  /** The phone navigation. Live always shows today; leaving it returns to the day shown before. */
+  function selectSection(section: MobileSection) {
+    setSearchProfile(null)
+    setSearchExpanded(false)
+    if (section === 'settings') {
+      if (settingsOpen) setSettingsPage('main')
+      else openSettings('main')
+      return
+    }
+    if (settingsOpen) {
+      if (section !== filter) previousScroll.current = { page: 0, list: 0 }
+      closeSettings()
+    }
+    if (section === filter) return
+    if (section === 'live') {
+      if (offset !== 0) {
+        dayBeforeLive.current = { offset, auto }
+        setAuto(false)
+        setOffset(0)
+      }
+    } else if (dayBeforeLive.current) {
+      if (offset === 0) {
+        setAuto(dayBeforeLive.current.auto)
+        setOffset(dayBeforeLive.current.offset)
+      }
+      dayBeforeLive.current = null
+    }
+    setFilter(section)
   }
 
   let body: ReactNode
   if (selection.length === 0) {
-    body = <div className="sp-state"><span>{t.noSelection}</span><button type="button" className="sp-text-button" onClick={toggleSettings}>{t.pick}</button></div>
+    body = <div className="sp-state"><span>{t.noSelection}</span><button type="button" className="sp-text-button" onClick={() => { if (phone) openSettings('choice'); else toggleSettings() }}>{t.pick}</button></div>
   } else if (loading) {
     body = <div className="sp-state" aria-live="polite"><span>{t.loading}</span>{slow && <small className="sp-slow">{t.slow}</small>}</div>
   } else if (offline && !scores) {
@@ -679,6 +600,7 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
                   <svg className="sp-comp-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
                   <Flag code={competition.flag} />
                   <span className="sp-comp-label"><span className="sp-comp-country">{competitionCountry(competition, language)}</span><b>{competitionName(competition, language)}</b></span>
+                  {phone && !expanded && <span className="sp-comp-total">{matches.length}</span>}
                 </button>
                 {hasStandings(competition.id) && (
                   <button type="button" className="sp-comp-table" aria-label={open} title={open} onClick={() => { resetDetail(); if (settingsOpen) closeSettings(); setStandingsOf(competition) }}>
@@ -708,7 +630,7 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
   </button>
   const stamp = updatedAt !== null ? savedTime.format(new Date(updatedAt)) : ''
   const statusText = updatedAt !== null
-    ? offline ? t.offlineShort(stamp) : cached ? t.savedShort(stamp) : t.updated(time.format(new Date(updatedAt)))
+    ? offline ? t.offlineShort(stamp) : cached ? t.savedShort(stamp) : phone ? time.format(new Date(updatedAt)) : t.updated(time.format(new Date(updatedAt)))
     : loading ? t.loadingShort : t.unavailableShort
   const statusDescription = updatedAt !== null
     ? offline ? t.offlineSaved(stamp) : cached ? t.saved(stamp) : t.updated(stamp)
@@ -718,18 +640,36 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
     <span>{statusText}</span>{refreshing && <span className="sp-sr">{t.refreshing}</span>}
   </div>
 
-  const settings = settingsOpen && (
+  const originLabel = mobileSectionLabels[language === 'de' ? 'de' : 'en'][filter]
+  const origin = { label: originLabel, back: `${language === 'de' ? 'Zurück zu' : 'Back to'} ${originLabel}` }
+  const settings = settingsOpen && (phone ? (
+    <MobileSettings
+      language={language}
+      page={settingsPage}
+      onPage={setSettingsPage}
+      chosen={selection.map(competitionById).flatMap((competition) => competition ? [competitionName(competition, language)] : [])}
+      notifications={<NotificationSettings language={language} favorites={favorites} competitions={favoriteLeagues} />}
+      appearance={appearanceSettings}
+      status={status}
+      choice={<><p className="sp-intro">{t.settingsIntro(selection.length)}</p><CompetitionChoice language={language} selection={selection} t={t} onToggle={toggle} onReset={() => change(presetSelection)} /></>}
+      order={<CompetitionOrder language={language} selection={selection} t={t} onMove={move} hint={t.orderHintPhone} />}
+    />
+  ) : (
     <div ref={settingsPane} className={compact ? 'sp-compact-settings' : 'sp-settings-pane'}>
       <SportsSettings language={language} selection={selection} t={t} favorites={favorites} favoriteLeagues={favoriteLeagues} onToggle={toggle} onMove={move} onReset={() => change(presetSelection)} onClose={closeSettings} />
     </div>
-  )
+  ))
   return (
     <PdcMatches.Provider value={{
       matches: sections.find(s => s.competition.id === pdcId)?.matches ?? [],
       stale: !!(offline || failed || scores?.failed.includes(pdcId) || (cached && !scores?.failed.length)),
     }}>
     <ScoreLayout.Provider value={desktop ? 'desktop' : hasUtility ? 'phone' : 'embedded'}>
-    <article style={{ '--sp-utility-height': `${hasUtility ? utilityHeight : 0}px` } as CSSProperties} className={`panel start-sports sp-overview${hasUtility ? ' has-utility' : ''}${cached || offline ? ' is-snapshot' : ''}${split ? ' has-detail' : ''}`} aria-label={`${t.eyebrow} · ${t.title}`}>
+    <DetailOrigin.Provider value={origin}>
+    <MatchStar.Provider value={(competition, match) => match.home && match.away && (
+      <Star on={isFavorite(competition, match)} name={`${teamName(match.home.name, language)} – ${teamName(match.away.name, language)}`} t={t} onToggle={() => toggleFavorite(competition, match)} />
+    )}>
+    <article style={{ '--sp-utility-height': `${hasUtility ? utilityHeight : 0}px` } as CSSProperties} className={`panel start-sports sp-overview${hasUtility ? ' has-utility' : ''}${phone ? ' is-phone' : ''}${cached || offline ? ' is-snapshot' : ''}${split ? ' has-detail' : ''}`} aria-label={`${t.eyebrow} · ${t.title}`}>
       {compact ? (
         <header className="panel-header">
           <h2>{t.title}</h2>
@@ -772,15 +712,16 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
             {!hasUtility && !compact && settingsControl}
             </div>
             {searchExpanded && <SportsSearch key={desktop ? 'desktop' : 'modal'} language={language} autoFocus games={searchGames} onCollapse={closeSearch} onDock={desktop ? setSearchProfile : undefined} />}
-            <div className="sp-filter" role="group" aria-label={t.title}>
+            {!phone && <div className="sp-filter" role="group" aria-label={t.title}>
               <button type="button" className={filter === 'all' ? 'active' : ''} aria-label={t.all} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>{t.all}{hasUtility && scores && <b>{sections.reduce((count, section) => count + section.matches.length, 0)}</b>}</button>
               <button type="button" className={filter === 'live' ? 'active is-live' : ''} aria-pressed={filter === 'live'} onClick={() => setFilter('live')}>{t.live} <b>{liveCount}</b></button>
               <button type="button" className={filter === 'favorites' ? 'active is-favorites' : ''} aria-pressed={filter === 'favorites'} aria-label={t.favorites} title={t.favorites} onClick={() => setFilter('favorites')}>{t.favorites} <b>{favoriteCount}</b></button>
-            </div>
+            </div>}
           </div>
           {auto && offset > 0 && shown.length > 0 && <p className="sp-notice is-info" aria-live="polite">{t.skipped}</p>}
           {offline && scores && updatedAt !== null && <p className="sp-notice is-info" aria-live="polite">{t.offlineSaved(savedTime.format(new Date(updatedAt)))}</p>}
 
+          {phone && cached && !offline && !failed && updatedAt !== null && scores?.failed.length === 0 && <p className="sp-notice is-info is-late">{t.saved(savedTime.format(new Date(updatedAt)))}</p>}
           {failed && scores && !offline && <p className="sp-notice" aria-live="polite">{t.stale} <button type="button" className="sp-text-button" disabled={refreshing || offline} onClick={retry}>{t.retry}</button></p>}
           {scores && scores.failed.length > 0 && <p className="sp-notice">{t.partial(scores.failed.length)}</p>}
           {body}
@@ -788,7 +729,9 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
         </>
       )}
       </div>
-      {hasUtility ? <>
+      {phone ? (
+        <MobileNav language={language} active={settingsOpen ? 'settings' : filter} liveCount={liveCount} onSelect={selectSection} onHeightChange={setUtilityHeight} />
+      ) : hasUtility ? <>
         <div className="sp-utility-spacer" aria-hidden="true" style={{ height: utilityHeight }} />
         <SportsUtilityBar label={t.tools} status={status} onHeightChange={setUtilityHeight}>{appearanceControls}{settingsControl}</SportsUtilityBar>
       </> : <div className="sp-inline-status">{status}</div>}
@@ -804,6 +747,8 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
             : active && <MatchDetails key={favoriteKey(active.competition, active.match.id)} competition={active.competition} competitionLabel={active.label} match={active.match} language={language} onClose={() => { setOpened(null); setDismissed(true) }} />)}
       </div>
     </article>
+    </MatchStar.Provider>
+    </DetailOrigin.Provider>
     </ScoreLayout.Provider>
     </PdcMatches.Provider>
   )

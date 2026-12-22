@@ -37,7 +37,7 @@ Auf dem Telefon soll kein Platz verschenkt werden. Auslöser war der Footer: 62 
 - Mitte: vor dem Spiel die Anstoßzeit, sonst der Spielstand und darunter Minute, Halbzeit oder Ende. Live in Akzentfarbe, Minute rot. Verschoben und Abgesagt stehen ebenfalls in der Mitte.
 - Sieger fett, Platzverweise neben dem Namen, Hinweiszeile unter der Paarung bleiben.
 - Ligazeile 36 pt sichtbar, Tippflächen reichen darüber hinaus auf 44 pt. Ein Tipp auf den Liganamen klappt weiterhin ein und aus; Pfeil und Zahl der Spiele erscheinen nur bei eingeklappten Ligen.
-- Rennen und Kampfsport ohne zweite Seite behalten die Zeit links. Darts folgt der neuen Mitte.
+- Rennen und Kampfsport ohne zweite Seite behalten die Zeit links. Darts behält seine zweizeilige Darstellung mit Sätzen und Legs, weil diese Werte nicht in die schmale Mitte passen.
 
 ## 4. Detailansicht (gewählt: Variante A „Schlank“)
 

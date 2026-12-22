@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import './index.css'
 import './features/overview/focus.css'
+import './features/overview/mobile.css'
 createRoot(document.getElementById('root')!).render(<App />)
 // Embedded views follow their parent and do not install a service worker.
 if ('serviceWorker' in navigator && !new URLSearchParams(location.search).has('embed')) {

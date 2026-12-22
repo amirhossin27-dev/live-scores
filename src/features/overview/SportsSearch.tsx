@@ -1,6 +1,7 @@
 import { useDetailNavigation } from '../../components/DetailNavigation'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
+import { DetailOrigin } from '../../components/ScoreLayout'
 import { SideDrawer } from '../../components/SideDrawer'
 import './sportsDetailPanel.css'
 import type { Language } from '../../types/platform'
@@ -259,7 +260,9 @@ export function SportsSearch({ language, autoFocus = false, onCollapse, onDock, 
           </div>
         )}
       </div>
-      {selected && <SearchProfile key={`${selected.kind}-${selected.id}`} result={selected} language={language} onClose={() => { restoreSearch.current = true; setSelected(null) }} />}
+      {selected && <DetailOrigin.Provider value={{ label: lang === 'de' ? 'Suche' : 'Search', back: t.back }}>
+        <SearchProfile key={`${selected.kind}-${selected.id}`} result={selected} language={language} onClose={() => { restoreSearch.current = true; setSelected(null) }} />
+      </DetailOrigin.Provider>}
     </>
   )
 }

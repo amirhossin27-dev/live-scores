@@ -42,7 +42,7 @@
   background: transparent;
   text-align: left;
 }
-.sp-overview button.pdc-open:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); transform: none; }
+@media (hover: hover) { .sp-overview button.pdc-open:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); transform: none; } }
 .pdc-when { grid-row: span 2; font-size: 11px; color: var(--text-muted); }
 .pdc-line b { font-size: 15px; }
 .pdc-live, .pdc-row.is-live :is(.pdc-when, .pdc-line) { color: var(--score-live, #ee3658); font-weight: 730; }
