@@ -23,6 +23,8 @@ interface DatePickerProps {
   /** Text of the empty field (default "Datum wählen" / "Select date"). */
   placeholder?: string
   showIcon?: boolean
+  /** Phone view: opens as a sheet at the bottom of the screen instead of a popover at the field. */
+  sheet?: boolean
   /** Own content of the trigger instead of the date text (e.g. "Today" over the date). */
   children?: ReactNode
 }
@@ -66,6 +68,7 @@ export function DatePicker({
   display,
   placeholder,
   showIcon = true,
+  sheet = false,
   children,
 }: DatePickerProps) {
   const trigger = useRef<HTMLButtonElement>(null)
@@ -107,7 +110,7 @@ export function DatePicker({
     const parsed = parseIso(value)
     const now = new Date()
     setView({ year: parsed?.year ?? now.getFullYear(), month: parsed?.month ?? now.getMonth() })
-    if (trigger.current) {
+    if (trigger.current && !sheet) {
       const rect = trigger.current.getBoundingClientRect()
       const opensUpward = rect.bottom + popoverHeight > window.innerHeight && rect.top > popoverHeight
       setPosition({
@@ -137,15 +140,18 @@ export function DatePicker({
       setOpen(false)
     }
 
-    document.addEventListener('mousedown', closeOutside)
     window.addEventListener('resize', close)
+    // The backdrop of the sheet takes the taps beside it, and the sheet may scroll in landscape.
+    if (sheet) return () => window.removeEventListener('resize', close)
+
+    document.addEventListener('mousedown', closeOutside)
     window.addEventListener('scroll', close, true)
     return () => {
       document.removeEventListener('mousedown', closeOutside)
       window.removeEventListener('resize', close)
       window.removeEventListener('scroll', close, true)
     }
-  }, [open])
+  }, [open, sheet])
 
   useModal(popover, open, () => setOpen(false))
 
@@ -165,6 +171,52 @@ export function DatePicker({
   const text = display ?? (value ? formatPickerDate(value, language) : placeholder ?? copy.placeholder)
   const isPlaceholder = display === undefined && !value
   const todayDisabled = Boolean((min && todayIso < min) || (max && todayIso > max))
+
+  const cancel = <button type="button" onClick={() => setOpen(false)}>{copy.cancel}</button>
+  const dialog = open && (
+    <div
+      ref={popover}
+      className={`date-picker-popover${sheet ? ' is-sheet' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      tabIndex={-1}
+      aria-label={label}
+      style={sheet ? undefined : { top: position.top, left: position.left, width: popoverWidth }}
+    >
+      {!sheet && <div className="date-picker-exit">{cancel}</div>}
+      <div className="date-picker-header">
+        <button type="button" className="date-picker-nav" aria-label={copy.previous} onClick={() => shiftMonth(-1)}>{sheet ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg> : '‹'}</button>
+        <strong className={`date-picker-month${isCurrentMonth ? ' is-current' : ''}`} aria-live="polite">{monthLabel}</strong>
+        <button type="button" className="date-picker-nav" aria-label={copy.next} onClick={() => shiftMonth(1)}>{sheet ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg> : '›'}</button>
+      </div>
+      <div className="date-picker-grid" role="grid">
+        {weekdays.map((weekday, index) => <span className="date-picker-weekday" key={index} aria-hidden="true">{weekday}</span>)}
+        {days.map((entry) => {
+          const isSelected = entry.iso === value
+          const isDisabled = Boolean((min && entry.iso < min) || (max && entry.iso > max))
+          return (
+            <button
+              type="button"
+              key={entry.iso}
+              className={`date-picker-day${entry.outside ? ' is-outside' : ''}${entry.iso === todayIso ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}`}
+              aria-label={new Intl.DateTimeFormat(localeOf(language), { dateStyle: 'full' }).format(entry.date)}
+              aria-pressed={isSelected}
+              aria-current={entry.iso === todayIso ? 'date' : undefined}
+              disabled={isDisabled}
+              onClick={() => select(entry.iso)}
+            >
+              {sheet ? <span>{entry.day}</span> : entry.day}
+            </button>
+          )
+        })}
+      </div>
+      <div className="date-picker-footer">
+        <button type="button" disabled={todayDisabled} onClick={() => select(todayIso)}>{copy.today}</button>
+        {allowClear && <button type="button" onClick={() => select('')}>{copy.clear}</button>}
+        {sheet && cancel}
+      </div>
+    </div>
+  )
 
   return (
     <>
@@ -186,48 +238,8 @@ export function DatePicker({
           </svg>
         )}
       </button>
-      {open && createPortal(
-        <div
-          ref={popover}
-          className="date-picker-popover"
-          role="dialog"
-          aria-modal="true"
-          tabIndex={-1}
-          aria-label={label}
-          style={{ top: position.top, left: position.left, width: popoverWidth }}
-        >
-          <div className="date-picker-exit"><button type="button" onClick={() => setOpen(false)}>{copy.cancel}</button></div>
-          <div className="date-picker-header">
-            <button type="button" className="date-picker-nav" aria-label={copy.previous} onClick={() => shiftMonth(-1)}>‹</button>
-            <strong className={`date-picker-month${isCurrentMonth ? ' is-current' : ''}`} aria-live="polite">{monthLabel}</strong>
-            <button type="button" className="date-picker-nav" aria-label={copy.next} onClick={() => shiftMonth(1)}>›</button>
-          </div>
-          <div className="date-picker-grid" role="grid">
-            {weekdays.map((weekday, index) => <span className="date-picker-weekday" key={index} aria-hidden="true">{weekday}</span>)}
-            {days.map((entry) => {
-              const isSelected = entry.iso === value
-              const isDisabled = Boolean((min && entry.iso < min) || (max && entry.iso > max))
-              return (
-                <button
-                  type="button"
-                  key={entry.iso}
-                  className={`date-picker-day${entry.outside ? ' is-outside' : ''}${entry.iso === todayIso ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}`}
-                  aria-label={new Intl.DateTimeFormat(localeOf(language), { dateStyle: 'full' }).format(entry.date)}
-                  aria-pressed={isSelected}
-                  aria-current={entry.iso === todayIso ? 'date' : undefined}
-                  disabled={isDisabled}
-                  onClick={() => select(entry.iso)}
-                >
-                  {entry.day}
-                </button>
-              )
-            })}
-          </div>
-          <div className="date-picker-footer">
-            <button type="button" disabled={todayDisabled} onClick={() => select(todayIso)}>{copy.today}</button>
-            {allowClear && <button type="button" onClick={() => select('')}>{copy.clear}</button>}
-          </div>
-        </div>,
+      {dialog && createPortal(
+        sheet ? <div className="date-picker-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setOpen(false) }}>{dialog}</div> : dialog,
         document.body,
       )}
     </>

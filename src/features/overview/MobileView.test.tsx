@@ -55,6 +55,20 @@ describe('screen readings', () => {
   })
 })
 
+describe('phone calendar', () => {
+  it('opens as a sheet and shows the matches of the chosen day', async () => {
+    render(<App />)
+    await screen.findByText('Bayern München')
+    fireEvent.click(screen.getByRole('button', { name: 'Tag im Kalender wählen' }))
+    const sheet = screen.getByRole('dialog', { name: 'Tag im Kalender wählen' })
+    expect(sheet.classList.contains('is-sheet')).toBe(true)
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+    fireEvent.click(within(sheet).getByRole('button', { name: new Intl.DateTimeFormat('de-DE', { dateStyle: 'full' }).format(tomorrow) }))
+    expect(await screen.findByText('Hamburg SV')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
 describe('phone navigation', () => {
   it('offers four sections instead of the filter line and the footer tools', async () => {
     render(<App />)

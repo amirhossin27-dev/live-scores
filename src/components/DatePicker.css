@@ -162,3 +162,41 @@
 .date-picker-popover { max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
 .date-picker-exit { position: sticky; top: -12px; z-index: 1; display: flex; justify-content: flex-end; background: var(--bg); padding-bottom: 6px; }
 .date-picker-exit button { min-height: 44px; }
+
+/* Phone view: a sheet within reach of the thumb. */
+.date-picker-backdrop { position: fixed; inset: 0; z-index: 120; display: flex; align-items: flex-end; justify-content: center; background: rgb(2 6 14 / 55%); animation: date-picker-fade .18s ease-out; }
+.date-picker-popover.is-sheet {
+  position: relative;
+  width: min(480px, 100%);
+  max-height: calc(100dvh - 12px - env(safe-area-inset-top, 0px));
+  padding: 14px 14px max(8px, calc(env(safe-area-inset-bottom, 0px) - 8px));
+  border: 0;
+  border-radius: 22px 22px 0 0;
+  background: var(--panel);
+  box-shadow: 0 -10px 40px rgb(2 6 14 / 28%);
+  overscroll-behavior: contain;
+  animation: date-picker-rise .22s ease-out;
+}
+@keyframes date-picker-fade { from { opacity: 0; } }
+@keyframes date-picker-rise { from { transform: translateY(40px); opacity: 0; } }
+.is-sheet button { border: 0; background: transparent; box-shadow: none; }
+.is-sheet .date-picker-header { grid-template-columns: minmax(0, 1fr) 44px 44px; gap: 0; margin-bottom: 4px; }
+.is-sheet .date-picker-month { order: -1; padding: 0 0 0 10px; background: transparent; color: var(--text-strong); font-size: 20px; font-weight: 750; letter-spacing: -.02em; text-align: left; }
+.is-sheet .date-picker-nav { display: grid; place-items: center; width: 44px; height: 44px; color: var(--accent); }
+.is-sheet .date-picker-nav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.is-sheet .date-picker-grid { gap: 0; }
+.is-sheet .date-picker-weekday { padding: 4px 0 6px; font-size: 12px; font-weight: 600; text-transform: none; }
+.is-sheet .date-picker-day { display: grid; place-items: center; height: 46px; border-radius: 12px; font-size: 17px; font-weight: 550; }
+.is-sheet .date-picker-day span { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; }
+.is-sheet .date-picker-day.is-outside { font-weight: 450; opacity: .5; }
+.is-sheet .date-picker-day.is-today { color: var(--accent); font-weight: 750; }
+.is-sheet .date-picker-day.is-today span { background: var(--accent-soft); }
+.is-sheet .date-picker-day.is-selected { background: transparent; color: var(--panel); font-weight: 750; }
+.is-sheet .date-picker-day.is-selected span { background: var(--accent); }
+.is-sheet .date-picker-footer { margin-top: 6px; padding-top: 4px; }
+.is-sheet .date-picker-footer button { min-height: 44px; padding: 0 12px; color: var(--accent); font-size: 16px; font-weight: 650; }
+.is-sheet .date-picker-footer button:last-child { color: var(--text-muted); }
+@media (orientation: landscape) and (max-height: 500px) {
+  .is-sheet .date-picker-day { height: 36px; }
+  .is-sheet .date-picker-day span { width: 34px; height: 34px; }
+}
