@@ -1,12 +1,12 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DatePicker } from './DatePicker'
 
-function Harness({ initial = '', ...props }: { initial?: string; min?: string; allowClear?: boolean; language?: 'en' | 'de'; onSelect?: (value: string) => void }) {
+function Harness({ initial = '', ...props }: { initial?: string; min?: string; allowClear?: boolean; language?: 'en' | 'de'; sheet?: boolean; onSelect?: (value: string) => void }) {
   const [value, setValue] = useState(initial)
-  return <DatePicker label="Deadline" value={value} language={props.language ?? 'en'} min={props.min} allowClear={props.allowClear} onChange={(next) => { setValue(next); props.onSelect?.(next) }} />
+  return <DatePicker label="Deadline" value={value} language={props.language ?? 'en'} min={props.min} allowClear={props.allowClear} sheet={props.sheet} onChange={(next) => { setValue(next); props.onSelect?.(next) }} />
 }
 
 afterEach(() => {
@@ -118,4 +118,36 @@ it('cancels after browsing another month without changing the chosen date', asyn
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(trigger.textContent).toBe('15.10.2026')
   expect(document.activeElement).toBe(trigger)
+})
+
+describe('DatePicker as a sheet', () => {
+  it('opens at the bottom of the screen and reports the chosen day', async () => {
+    const user = userEvent.setup()
+    const changed = vi.fn()
+    render(<Harness initial="2026-10-15" language="de" sheet onSelect={changed} />)
+    const trigger = screen.getByRole('button', { name: 'Deadline' })
+    await user.click(trigger)
+    const dialog = screen.getByRole('dialog', { name: 'Deadline' })
+    expect(dialog.classList.contains('is-sheet')).toBe(true)
+    expect(dialog.getAttribute('style')).toBeNull()
+    expect(within(dialog).getByText('Oktober 2026')).toBeTruthy()
+    await user.click(within(dialog).getByRole('button', { name: 'Nächster Monat' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Freitag, 13. November 2026' }))
+    expect(changed).toHaveBeenCalledWith('2026-11-13')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('closes with a tap beside it, but not while it scrolls', async () => {
+    const user = userEvent.setup()
+    const changed = vi.fn()
+    render(<Harness initial="2026-10-15" sheet onSelect={changed} />)
+    await user.click(screen.getByRole('button', { name: 'Deadline' }))
+    fireEvent.scroll(screen.getByRole('dialog'))
+    await user.click(screen.getByRole('dialog'))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    await user.click(document.querySelector('.date-picker-backdrop')!)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(changed).not.toHaveBeenCalled()
+  })
 })

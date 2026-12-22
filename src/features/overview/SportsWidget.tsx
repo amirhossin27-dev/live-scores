@@ -695,6 +695,7 @@ export function SportsWidget({ language, now, compact = false, appearanceControl
                 min={isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - maxOffset))}
                 max={isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + maxOffset))}
                 showIcon
+                sheet={phone}
                 onChange={(iso) => {
                   if (!iso) return
                   setAuto(false)
